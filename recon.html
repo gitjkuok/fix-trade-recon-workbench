@@ -1,0 +1,1873 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FIX vs. Delimited Trade Reconciliation Workbench</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            serif: ['Newsreader', 'Georgia', 'serif'],
+            sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            parchment: '#F9F8F5',
+            sand: '#F3F1EC',
+            stoneBorder: '#E5E2DC',
+            stoneBorderStrong: '#DDD9D0',
+            ink: '#1F1E1D',
+            muted: '#6B6862',
+            terracotta: '#D97757',
+            terracottaHover: '#C56545',
+            terracottaTint: '#FDF3EF',
+            terracottaBorder: '#F2CFC2',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body {
+      background-color: #F9F8F5;
+      color: #1F1E1D;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Subtle warm scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #F3F1EC;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #D6D1C7;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #BDB6AA;
+    }
+    /* FIX Tag Editorial Syntax */
+    .fix-tag { color: #B85535; font-weight: 500; }
+    .fix-name { color: #8C8880; font-size: 9px; }
+    .fix-eq { color: #A8A39A; }
+    .fix-val { color: #1F1E1D; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-[#FDF3EF] selection:text-[#B85535]">
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- 1. TOP EDITORIAL HEADER -->
+  <header class="sticky top-0 z-30 bg-[#F9F8F5]/95 backdrop-blur border-b border-[#E5E2DC] px-4 sm:px-6 lg:px-8 py-3.5">
+    <div class="max-w-[1560px] mx-auto flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <!-- Brand / Wordmark & Segmented View Switcher -->
+      <div class="flex flex-wrap items-center gap-4">
+        <div class="flex items-center gap-3">
+          <div class="w-9 h-9 rounded-xl bg-[#FDF3EF] border border-[#F2CFC2] flex items-center justify-center text-[#D97757] shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M7.5 21L3 16.5m0 0L7.5 12M3 16.5h13.5m0-13.5L21 7.5m0 0L16.5 12M21 7.5H7.5" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="font-serif text-lg sm:text-xl font-medium tracking-tight text-[#1F1E1D] leading-tight">
+              Trade Reconciliation Workbench
+            </h1>
+            <div class="flex items-center gap-2 text-[11px] text-[#6B6862] mt-0.5">
+              <span class="font-medium text-[#D97757]">FIX 4.2 / 4.4</span>
+              <span>&middot;</span>
+              <span>Delimited &amp; SecMaster Engine</span>
+              <span>&middot;</span>
+              <span id="live-clock" class="font-mono tabular-nums">--:--:-- HKT</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Segmented View Switcher -->
+        <div class="inline-flex items-center bg-[#F3F1EC] border border-[#E5E2DC] rounded-xl p-1">
+          <button onclick="switchMainView('recon')" id="nav-btn-recon" class="px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer bg-white text-[#1F1E1D] shadow-sm">
+            Reconciliation Workbench
+          </button>
+          <button onclick="switchMainView('secmaster')" id="nav-btn-secmaster" class="px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-[#6B6862] hover:text-[#1F1E1D]">
+            Security Master (<span id="nav-sm-count">106</span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- Header Actions (Recon View) -->
+      <div id="recon-header-actions" class="flex flex-wrap items-center gap-2">
+        <button onclick="loadHkexIsinSample()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#D97757] hover:bg-[#C56545] text-white transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          Load HKEX ISIN Sample
+        </button>
+
+        <button onclick="loadSampleData()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F3F1EC] text-[#1F1E1D] border border-[#DDD9D0] transition cursor-pointer">
+          Load Multi-Asset Sample
+        </button>
+
+        <button onclick="loadBustAndCancelTest()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#FCF6EB] hover:bg-[#F7EBD5] text-[#9C5B13] border border-[#EED8B4] transition cursor-pointer">
+          Test Busts &amp; Cancels
+        </button>
+
+        <button onclick="clearAllInputs()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F3F1EC] text-[#1F1E1D] border border-[#DDD9D0] transition cursor-pointer">
+          Clear All
+        </button>
+
+        <button onclick="toggleInputPanel()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F3F1EC] text-[#1F1E1D] border border-[#DDD9D0] transition cursor-pointer">
+          <svg id="toggle-inputs-icon" class="w-3.5 h-3.5 text-[#6B6862] transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5 15l7-7 7 7" />
+          </svg>
+          <span id="toggle-inputs-label">Hide Inputs</span>
+        </button>
+
+        <button onclick="exportBreaksCsv()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#FDF3EF] hover:bg-[#F9E6DF] text-[#B85535] border border-[#F2CFC2] transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+          </svg>
+          Export Breaks CSV
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE: VIEW 1 (RECONCILIATION WORKBENCH) -->
+  <main id="view-recon" class="flex-1 max-w-[1560px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-6">
+
+    <!-- 2. COLLAPSIBLE DATA INPUT WORKSPACE -->
+    <section id="dual-input-panel" class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <!-- LEFT CARD: Raw FIX Messages -->
+      <div class="bg-white border border-[#E5E2DC] rounded-xl flex flex-col overflow-hidden">
+        <div class="px-4 py-3 border-b border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <h2 class="font-serif text-base font-medium text-[#1F1E1D]">Raw FIX Messages</h2>
+            <span id="fix-parse-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[#F3F1EC] text-[#6B6862] border border-[#E5E2DC]">0 fills</span>
+          </div>
+          <span id="fix-delim-badge" class="text-[11px] font-mono text-[#6B6862]">Auto-delimiter</span>
+        </div>
+        <div class="p-4 flex-1 flex flex-col gap-2.5">
+          <textarea id="fix-input" rows="7" oninput="runReconciliation()" placeholder="Paste raw FIX 35=8 Execution Reports here (SOH, |, ^A, ; or space delimited)..." class="w-full flex-1 bg-[#F3F1EC] border border-[#E5E2DC] focus:border-[#D97757] focus:bg-white focus:outline-none rounded-lg p-3 text-[11px] font-mono text-[#1F1E1D] placeholder-[#9B968E] leading-relaxed resize-y transition"></textarea>
+          <div class="text-[11px] text-[#6B6862] flex flex-wrap items-center justify-between gap-2">
+            <span>Aggregates <code class="font-mono text-[#1F1E1D]">32/31</code> (fallback <code class="font-mono text-[#1F1E1D]">14/6</code>) &middot; Deducts busts (<code class="font-mono text-[#1F1E1D]">20=1</code> / <code class="font-mono text-[#1F1E1D]">150=H</code>) &middot; Tracks cancels (<code class="font-mono text-[#1F1E1D]">150=4</code>) &middot; Resolves <code class="font-mono text-[#1F1E1D]">48</code> (ISIN)</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT CARD: Delimited File -->
+      <div class="bg-white border border-[#E5E2DC] rounded-xl flex flex-col overflow-hidden">
+        <div class="px-4 py-3 border-b border-[#E5E2DC] flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5">
+            <h2 class="font-serif text-base font-medium text-[#1F1E1D]">Delimited Drop-Copy File</h2>
+            <span id="file-parse-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[#F3F1EC] text-[#6B6862] border border-[#E5E2DC]">0 rows</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span id="detected-delim-badge" class="text-[11px] font-mono px-2 py-0.5 rounded-full bg-[#FDF3EF] text-[#B85535] border border-[#F2CFC2]">Detected: --</span>
+          </div>
+        </div>
+        <div class="p-4 flex-1 flex flex-col gap-3">
+          <textarea id="file-input" rows="5" oninput="onFileTextChange()" placeholder="Paste CSV, TSV, pipe, or semicolon-delimited drop-copy rows (with header row)..." class="w-full flex-1 bg-[#F3F1EC] border border-[#E5E2DC] focus:border-[#D97757] focus:bg-white focus:outline-none rounded-lg p-3 text-[11px] font-mono text-[#1F1E1D] placeholder-[#9B968E] leading-relaxed resize-y transition"></textarea>
+
+          <!-- Interactive Column Mapping Bar -->
+          <div class="bg-[#FAF9F6] border border-[#E5E2DC] rounded-lg p-2.5">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[10px] font-semibold uppercase tracking-wider text-[#6B6862]">Column Mapping (Auto-Detected &middot; Editable)</span>
+              <span class="text-[10px] text-[#8C8880]">Override any field on the fly</span>
+            </div>
+            <div id="col-mapping-grid" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. RECONCILIATION MODE PILLS, SECMASTER TOGGLE & TOLERANCES -->
+    <section class="bg-white border border-[#E5E2DC] rounded-xl px-4 py-3.5 flex flex-col gap-3.5">
+      <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <!-- 6 Pill Mode Tabs -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <span class="text-[11px] font-medium text-[#6B6862] mr-1.5">Recon Mode:</span>
+          <button onclick="setReconMode('ORDER_ID')" data-mode="ORDER_ID" class="mode-pill px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer">Order ID</button>
+          <button onclick="setReconMode('EXEC_ID')" data-mode="EXEC_ID" class="mode-pill px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer">Exec ID</button>
+          <button onclick="setReconMode('SYMBOL_NET')" data-mode="SYMBOL_NET" class="mode-pill px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer">Symbol Net</button>
+          <button onclick="setReconMode('ACCT_SYMBOL_NET')" data-mode="ACCT_SYMBOL_NET" class="mode-pill px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer">Account + Symbol Net</button>
+          <button onclick="setReconMode('ACCT_SYMBOL_SIDE')" data-mode="ACCT_SYMBOL_SIDE" class="mode-pill px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer">Account + Symbol + Side</button>
+          <button onclick="setReconMode('NOTIONAL')" data-mode="NOTIONAL" class="mode-pill px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer">Notional Level</button>
+        </div>
+
+        <!-- Inline Zero-Default Tolerances -->
+        <div class="flex flex-wrap items-center gap-3 border-t xl:border-t-0 pt-3 xl:pt-0 border-[#E5E2DC]">
+          <span class="text-[11px] font-medium text-[#6B6862]">Tolerances:</span>
+          <label class="flex items-center gap-2 bg-[#F9F8F5] border border-[#DDD9D0] rounded-lg px-2.5 py-1 text-xs">
+            <span class="text-[#6B6862]">Price (bps)</span>
+            <input id="tol-bps" type="number" min="0" step="0.5" value="0" oninput="runReconciliation()" class="w-14 bg-transparent font-mono text-[#1F1E1D] text-right focus:outline-none tabular-nums" />
+          </label>
+          <label class="flex items-center gap-2 bg-[#F9F8F5] border border-[#DDD9D0] rounded-lg px-2.5 py-1 text-xs">
+            <span class="text-[#6B6862]">Notional ($)</span>
+            <input id="tol-notional" type="number" min="0" step="10" value="0" oninput="runReconciliation()" class="w-20 bg-transparent font-mono text-[#1F1E1D] text-right focus:outline-none tabular-nums" />
+          </label>
+        </div>
+      </div>
+
+      <!-- SecMaster ISIN Resolution Bar -->
+      <div class="pt-3 border-t border-[#EFECE6] flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-3">
+          <button onclick="toggleSecMasterResolution()" id="btn-secmaster-toggle" class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer bg-[#EDF7F2] text-[#276749] border border-[#C6E6D5]">
+            <span id="sm-toggle-dot" class="w-2 h-2 rounded-full bg-[#276749]"></span>
+            <span id="sm-toggle-label">SecMaster ISIN Resolution: ON</span>
+          </button>
+          <span id="sm-resolution-stats" class="text-xs font-mono text-[#6B6862]">Normalized: 0 FIX · 0 File</span>
+        </div>
+        <button onclick="switchMainView('secmaster')" class="text-xs font-medium text-[#D97757] hover:text-[#B85535] transition cursor-pointer">
+          Manage Security Master &rarr;
+        </button>
+      </div>
+    </section>
+
+    <!-- 4. EDITORIAL KPI SUMMARY CARDS -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div class="bg-white border border-[#E5E2DC] rounded-xl p-4">
+        <div class="text-xs text-[#6B6862]">Reconciled Keys</div>
+        <div id="kpi-total" class="mt-1 font-serif text-3xl font-medium text-[#1F1E1D] tabular-nums">0</div>
+      </div>
+      <div class="bg-white border border-[#E5E2DC] rounded-xl p-4">
+        <div class="text-xs text-[#6B6862]">Match Rate</div>
+        <div id="kpi-match-rate" class="mt-1 font-serif text-3xl font-medium text-[#276749] tabular-nums">0.0%</div>
+      </div>
+      <div class="bg-white border border-[#E5E2DC] rounded-xl p-4">
+        <div class="text-xs text-[#6B6862]">Open Breaks</div>
+        <div id="kpi-breaks" class="mt-1 font-serif text-3xl font-medium text-[#B83B2E] tabular-nums">0</div>
+      </div>
+      <div class="bg-white border border-[#E5E2DC] rounded-xl p-4">
+        <div class="text-xs text-[#6B6862]">Within Tolerance</div>
+        <div id="kpi-tol" class="mt-1 font-serif text-3xl font-medium text-[#9C5B13] tabular-nums">0</div>
+      </div>
+      <div class="bg-white border border-[#E5E2DC] rounded-xl p-4 col-span-2 sm:col-span-1">
+        <div class="text-xs text-[#6B6862]">Net Notional Delta</div>
+        <div id="kpi-notional-delta" class="mt-1 font-serif text-3xl font-medium text-[#1F1E1D] tabular-nums">$0</div>
+      </div>
+    </section>
+
+    <!-- 5. RECONCILIATION RESULTS TABLE -->
+    <section class="bg-white border border-[#E5E2DC] rounded-xl flex flex-col overflow-hidden">
+      <!-- Filter Pills & Search -->
+      <div class="px-4 py-3 border-b border-[#E5E2DC] bg-[#FAF9F6] flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button onclick="setTableFilter('ALL')" data-filter="ALL" class="filter-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer">All</button>
+          <button onclick="setTableFilter('BREAKS')" data-filter="BREAKS" class="filter-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer">Breaks Only</button>
+          <button onclick="setTableFilter('MATCHED')" data-filter="MATCHED" class="filter-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer">Matched</button>
+          <button onclick="setTableFilter('WITHIN_TOL')" data-filter="WITHIN_TOL" class="filter-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer">Within Tolerance</button>
+        </div>
+
+        <div class="relative w-full sm:w-64">
+          <svg class="w-3.5 h-3.5 text-[#8C8880] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+          </svg>
+          <input id="table-search" type="text" oninput="renderReconTable()" placeholder="Search symbol, account, ID..." class="w-full bg-white border border-[#DDD9D0] focus:border-[#D97757] focus:outline-none rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#1F1E1D] placeholder-[#9B968E] transition" />
+        </div>
+      </div>
+
+      <!-- Table -->
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-[#E5E2DC] text-[11px] font-medium text-[#6B6862] bg-[#FAF9F6]">
+              <th class="py-3 px-4">Recon Key</th>
+              <th class="py-3 px-2.5">Asset / Mult</th>
+              <th class="py-3 px-2.5 text-right">FIX Qty</th>
+              <th class="py-3 px-2.5 text-right">File Qty</th>
+              <th class="py-3 px-2.5 text-right">Qty Diff</th>
+              <th class="py-3 px-2.5 text-right">FIX AvgPx</th>
+              <th class="py-3 px-2.5 text-right">File AvgPx</th>
+              <th class="py-3 px-2.5 text-right">Px Diff (bps)</th>
+              <th class="py-3 px-2.5 text-right">FIX Notional</th>
+              <th class="py-3 px-2.5 text-right">File Notional</th>
+              <th class="py-3 px-2.5 text-right">Notional Diff</th>
+              <th class="py-3 px-4 text-right">Status</th>
+            </tr>
+          </thead>
+          <tbody id="recon-table-body" class="divide-y divide-[#EFECE6] text-xs tabular-nums"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- MAIN WORKSPACE: VIEW 2 (SECURITY MASTER) -->
+  <section id="view-secmaster" class="hidden flex-1 max-w-[1560px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-col gap-5">
+    <!-- Header & Actions -->
+    <div class="flex flex-col md:flex-row md:items-end justify-between gap-4">
+      <div>
+        <h2 class="font-serif text-2xl font-medium text-[#1F1E1D]">Security Master</h2>
+        <p class="text-xs text-[#6B6862] mt-1">
+          Canonical ISIN-to-Symbol reference table persisted in <code class="font-mono text-[#1F1E1D]">localStorage</code>. Resolves FIX <code class="font-mono text-[#1F1E1D]">Tag 48</code> (<code class="font-mono text-[#1F1E1D]">22=4</code>) and delimited ISIN/short-code columns using <code class="font-mono text-[#1F1E1D]">ISIN + Currency</code> first, falling back to <code class="font-mono text-[#1F1E1D]">ISIN</code>.
+        </p>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openBulkModal()" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-medium bg-[#D97757] hover:bg-[#C56545] text-white transition cursor-pointer">
+          Bulk Paste CSV/TSV
+        </button>
+        <button onclick="exportSecMasterCsv()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-white hover:bg-[#F3F1EC] text-[#1F1E1D] border border-[#DDD9D0] transition cursor-pointer">
+          Export CSV
+        </button>
+        <button onclick="resetSecMasterDefaults()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#FDF3EF] hover:bg-[#F9E6DF] text-[#B85535] border border-[#F2CFC2] transition cursor-pointer">
+          Reset to 100 HKEX Defaults
+        </button>
+      </div>
+    </div>
+
+    <!-- Inline Add Security Form -->
+    <form onsubmit="addSecMasterEntry(event)" class="bg-white border border-[#E5E2DC] rounded-xl p-4">
+      <div class="text-[11px] font-medium uppercase tracking-wider text-[#6B6862] mb-2.5">Add / Upsert Security</div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2.5 items-end">
+        <div>
+          <label class="block text-[10px] text-[#6B6862] mb-1">ISIN *</label>
+          <input id="sm-add-isin" required placeholder="KYG875721634" class="w-full bg-[#F9F8F5] border border-[#DDD9D0] focus:border-[#D97757] focus:bg-white focus:outline-none rounded-lg px-2.5 py-1.5 text-xs font-mono uppercase" />
+        </div>
+        <div>
+          <label class="block text-[10px] text-[#6B6862] mb-1">Canonical Symbol *</label>
+          <input id="sm-add-symbol" required placeholder="0700.HK" class="w-full bg-[#F9F8F5] border border-[#DDD9D0] focus:border-[#D97757] focus:bg-white focus:outline-none rounded-lg px-2.5 py-1.5 text-xs font-mono uppercase" />
+        </div>
+        <div class="col-span-2">
+          <label class="block text-[10px] text-[#6B6862] mb-1">Company / Instrument Name</label>
+          <input id="sm-add-name" placeholder="Tencent Holdings" class="w-full bg-[#F9F8F5] border border-[#DDD9D0] focus:border-[#D97757] focus:bg-white focus:outline-none rounded-lg px-2.5 py-1.5 text-xs" />
+        </div>
+        <div>
+          <label class="block text-[10px] text-[#6B6862] mb-1">MIC</label>
+          <input id="sm-add-mic" value="XHKG" class="w-full bg-[#F9F8F5] border border-[#DDD9D0] focus:border-[#D97757] focus:bg-white focus:outline-none rounded-lg px-2.5 py-1.5 text-xs font-mono uppercase" />
+        </div>
+        <div>
+          <label class="block text-[10px] text-[#6B6862] mb-1">CCY</label>
+          <input id="sm-add-ccy" value="HKD" class="w-full bg-[#F9F8F5] border border-[#DDD9D0] focus:border-[#D97757] focus:bg-white focus:outline-none rounded-lg px-2.5 py-1.5 text-xs font-mono uppercase" />
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div>
+            <label class="block text-[10px] text-[#6B6862] mb-1">Asset</label>
+            <select id="sm-add-asset" class="w-full bg-[#F9F8F5] border border-[#DDD9D0] focus:border-[#D97757] focus:outline-none rounded-lg px-1.5 py-1.5 text-xs font-mono">
+              <option value="EQ">EQ</option>
+              <option value="ETF">ETF</option>
+              <option value="FUT">FUT</option>
+              <option value="OPT">OPT</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] text-[#6B6862] mb-1">Mult</label>
+            <input id="sm-add-mult" type="number" min="1" step="1" value="1" class="w-full bg-[#F9F8F5] border border-[#DDD9D0] focus:border-[#D97757] focus:bg-white focus:outline-none rounded-lg px-2 py-1.5 text-xs font-mono" />
+          </div>
+        </div>
+        <button type="submit" class="w-full py-1.5 px-3 rounded-lg text-xs font-medium bg-[#1F1E1D] hover:bg-[#3A3835] text-white transition cursor-pointer">
+          + Add
+        </button>
+      </div>
+    </form>
+
+    <!-- Search & Asset Filter + Table -->
+    <div class="bg-white border border-[#E5E2DC] rounded-xl flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-[#E5E2DC] bg-[#FAF9F6] flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button onclick="setSecMasterAssetFilter('ALL')" data-sm-asset="ALL" class="sm-asset-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer bg-[#1F1E1D] text-white">All</button>
+          <button onclick="setSecMasterAssetFilter('EQ')" data-sm-asset="EQ" class="sm-asset-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer text-[#6B6862] hover:bg-[#EFECE6]">Equities (EQ)</button>
+          <button onclick="setSecMasterAssetFilter('ETF')" data-sm-asset="ETF" class="sm-asset-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer text-[#6B6862] hover:bg-[#EFECE6]">ETFs</button>
+          <button onclick="setSecMasterAssetFilter('FUT')" data-sm-asset="FUT" class="sm-asset-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer text-[#6B6862] hover:bg-[#EFECE6]">Futures</button>
+          <button onclick="setSecMasterAssetFilter('OPT')" data-sm-asset="OPT" class="sm-asset-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer text-[#6B6862] hover:bg-[#EFECE6]">Options</button>
+        </div>
+        <div class="flex items-center gap-3 w-full sm:w-auto">
+          <span id="sm-visible-count" class="text-xs font-mono text-[#6B6862] whitespace-nowrap">106 entries</span>
+          <div class="relative flex-1 sm:w-72">
+            <svg class="w-3.5 h-3.5 text-[#8C8880] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+            </svg>
+            <input id="sm-search" type="text" oninput="renderSecMasterTable()" placeholder="Search ISIN, symbol, code, name..." class="w-full bg-white border border-[#DDD9D0] focus:border-[#D97757] focus:outline-none rounded-lg pl-8 pr-3 py-1.5 text-xs text-[#1F1E1D] placeholder-[#9B968E] transition" />
+          </div>
+        </div>
+      </div>
+
+      <div class="overflow-x-auto max-h-[600px] overflow-y-auto">
+        <table class="w-full text-left border-collapse">
+          <thead class="sticky top-0 bg-[#FAF9F6] z-10">
+            <tr class="border-b border-[#E5E2DC] text-[11px] font-medium text-[#6B6862]">
+              <th class="py-2.5 px-4">ISIN</th>
+              <th class="py-2.5 px-3">Canonical Symbol</th>
+              <th class="py-2.5 px-3">Short Code</th>
+              <th class="py-2.5 px-3">Company / Name</th>
+              <th class="py-2.5 px-3">MIC</th>
+              <th class="py-2.5 px-3">CCY</th>
+              <th class="py-2.5 px-3">Asset</th>
+              <th class="py-2.5 px-3 text-right">Mult</th>
+              <th class="py-2.5 px-4 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody id="secmaster-table-body" class="divide-y divide-[#EFECE6] text-xs tabular-nums"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- BULK PASTE MODAL FOR SECURITY MASTER -->
+  <div id="bulk-modal" class="hidden fixed inset-0 z-50 flex items-center justify-center bg-[#1F1E1D]/30 backdrop-blur-[1px] p-4">
+    <div class="bg-white border border-[#DDD9D0] rounded-2xl shadow-2xl w-full max-w-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-[#E5E2DC] flex items-center justify-between">
+        <div>
+          <h3 class="font-serif text-lg font-medium text-[#1F1E1D]">Bulk Paste Security Master (CSV / TSV)</h3>
+          <p class="text-xs text-[#6B6862]">Format: <code class="font-mono">ISIN,Symbol,Name,MIC,Currency,Multiplier</code> (header optional)</p>
+        </div>
+        <button onclick="closeBulkModal()" class="p-1 rounded-lg text-[#6B6862] hover:bg-[#F3F1EC] cursor-pointer">&times;</button>
+      </div>
+      <div class="p-5">
+        <textarea id="bulk-paste-input" rows="7" placeholder="KYG875721634,0700.HK,Tencent Holdings,XHKG,HKD,1&#10;US0378331005,AAPL,Apple Inc.,XNAS,USD,1" class="w-full bg-[#F3F1EC] border border-[#E5E2DC] focus:border-[#D97757] focus:bg-white focus:outline-none rounded-lg p-3 text-xs font-mono text-[#1F1E1D]"></textarea>
+      </div>
+      <div class="px-5 py-3.5 bg-[#FAF9F6] border-t border-[#E5E2DC] flex justify-end gap-2">
+        <button onclick="closeBulkModal()" class="px-3.5 py-1.5 rounded-lg text-xs font-medium bg-white border border-[#DDD9D0] text-[#1F1E1D] hover:bg-[#F3F1EC] cursor-pointer">Cancel</button>
+        <button onclick="applyBulkPaste()" class="px-4 py-1.5 rounded-lg text-xs font-medium bg-[#D97757] hover:bg-[#C56545] text-white cursor-pointer">Upsert Securities</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 6. SLIDE-OVER DRILL-DOWN INSPECTOR DRAWER -->
+  <div id="drawer-backdrop" onclick="closeDrilldown()" class="hidden fixed inset-0 z-40 bg-[#1F1E1D]/25 backdrop-blur-[1px] transition-opacity"></div>
+
+  <aside id="drilldown-drawer" class="fixed top-0 right-0 z-50 h-full w-full max-w-2xl bg-[#F9F8F5] border-l border-[#DDD9D0] shadow-2xl transform translate-x-full transition-transform duration-200 ease-out flex flex-col">
+    <!-- Drawer Header -->
+    <div class="px-6 py-4 bg-white border-b border-[#E5E2DC] flex items-center justify-between gap-3">
+      <div class="min-w-0">
+        <div class="flex items-center gap-2.5">
+          <h3 id="dd-title" class="font-serif text-lg font-medium text-[#1F1E1D] truncate">--</h3>
+          <span id="dd-status-badge" class="text-[11px] font-medium px-2.5 py-0.5 rounded-full border">--</span>
+        </div>
+        <p id="dd-subtitle" class="text-xs text-[#6B6862] mt-0.5">--</p>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="copyIncidentNote()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[#D97757] hover:bg-[#C56545] text-white transition cursor-pointer">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+          </svg>
+          Copy Incident Note
+        </button>
+        <button onclick="closeDrilldown()" class="p-1.5 rounded-lg text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#F3F1EC] transition cursor-pointer" aria-label="Close Inspector">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.75" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </button>
+      </div>
+    </div>
+
+    <!-- Drawer Body -->
+    <div class="flex-1 overflow-y-auto p-6 space-y-5">
+      <!-- Plain-English Break Diagnosis Banner -->
+      <div id="dd-diagnosis-box" class="rounded-xl p-4 border">
+        <div class="text-[11px] font-semibold uppercase tracking-wider mb-1" id="dd-diagnosis-label">Diagnosis</div>
+        <p id="dd-diagnosis-text" class="text-sm leading-relaxed">--</p>
+      </div>
+
+      <!-- Symbology Lineage Banner (Shown when SecMaster normalized an ISIN or unmapped ISIN detected) -->
+      <div id="dd-symbology-box" class="hidden rounded-xl p-3.5 border bg-[#FAF9F6] border-[#E5E2DC]">
+        <div class="text-[11px] font-semibold uppercase tracking-wider text-[#6B6862] mb-1.5">Symbology Lineage (SecMaster)</div>
+        <div id="dd-symbology-list" class="space-y-1 text-xs font-mono text-[#1F1E1D]"></div>
+      </div>
+
+      <!-- Side-by-Side Comparison Card -->
+      <div class="bg-white border border-[#E5E2DC] rounded-xl overflow-hidden">
+        <div class="px-4 py-2.5 bg-[#FAF9F6] border-b border-[#E5E2DC] text-xs font-medium text-[#6B6862]">
+          Side-by-Side Comparison
+        </div>
+        <table class="w-full text-left border-collapse text-xs font-mono tabular-nums">
+          <thead>
+            <tr class="border-b border-[#EFECE6] text-[11px] font-sans text-[#6B6862]">
+              <th class="py-2.5 px-4 font-medium">Metric</th>
+              <th class="py-2.5 px-3 text-right font-medium">FIX Engine</th>
+              <th class="py-2.5 px-3 text-right font-medium">Delimited File</th>
+              <th class="py-2.5 px-4 text-right font-medium">Delta</th>
+            </tr>
+          </thead>
+          <tbody id="dd-compare-body" class="divide-y divide-[#EFECE6]"></tbody>
+        </table>
+      </div>
+
+      <!-- Constituent Raw FIX Messages -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h4 class="font-serif text-base font-medium text-[#1F1E1D]">Constituent FIX Messages</h4>
+          <span id="dd-fix-count" class="text-xs font-mono text-[#6B6862]">0 messages</span>
+        </div>
+        <div id="dd-fix-list" class="space-y-2.5"></div>
+      </div>
+
+      <!-- Constituent Delimited File Rows -->
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h4 class="font-serif text-base font-medium text-[#1F1E1D]">Constituent Delimited File Rows</h4>
+          <span id="dd-file-count" class="text-xs font-mono text-[#6B6862]">0 rows</span>
+        </div>
+        <div id="dd-file-list" class="space-y-2.5"></div>
+      </div>
+    </div>
+  </aside>
+
+  <script>
+    // =========================================================================
+    // CONSTANTS & APPLICATION STATE
+    // =========================================================================
+    const FIX_TAG_NAMES = {
+      '1': 'Account', '6': 'AvgPx', '8': 'BeginString', '11': 'ClOrdID',
+      '14': 'CumQty', '15': 'Currency', '17': 'ExecID', '19': 'ExecRefID',
+      '20': 'ExecTransType', '22': 'IDSource', '31': 'LastPx', '32': 'LastQty',
+      '35': 'MsgType', '37': 'OrderID', '39': 'OrdStatus', '48': 'SecurityID',
+      '54': 'Side', '55': 'Symbol', '58': 'Text', '60': 'TransactTime',
+      '150': 'ExecType', '151': 'LeavesQty', '167': 'SecType',
+      '207': 'SecurityExchange', '231': 'ContractMult', '378': 'ExecRestateReason'
+    };
+
+    const MAPPING_FIELDS = [
+      { key: 'orderId', label: 'OrderID', patterns: ['clordid', 'orderid', 'order_id', 'ordid', 'id'] },
+      { key: 'execId', label: 'ExecID', patterns: ['execid', 'exec_id', 'fillid', 'fill_id', 'tradeid'] },
+      { key: 'isin', label: 'ISIN', patterns: ['isin', 'secid', 'securityid', 'id_isin'] },
+      { key: 'symbol', label: 'Symbol', patterns: ['symbol', 'ticker', 'sym', 'instrument', 'sec'] },
+      { key: 'account', label: 'Account', patterns: ['account', 'acct', 'fund', 'portfolio', 'book'] },
+      { key: 'side', label: 'Side', patterns: ['side', 'bs', 'b/s', 'buy/sell', 'dir', 'direction'] },
+      { key: 'qty', label: 'Qty', patterns: ['qty', 'quantity', 'shares', 'lastqty', 'filledqty', 'size'] },
+      { key: 'price', label: 'Price', patterns: ['price', 'px', 'avgpx', 'lastpx', 'fillpx', 'execpx'] },
+      { key: 'multiplier', label: 'Multiplier', patterns: ['multiplier', 'mult', 'contractmult', 'cs'] },
+      { key: 'secType', label: 'AssetClass', patterns: ['sectype', 'assetclass', 'asset', 'type', 'product'] }
+    ];
+
+    const ISIN_REGEX = /^[A-Z]{2}[A-Z0-9]{9}[0-9]$/;
+    const SECMASTER_STORAGE_KEY = 'recon_secmaster_v1';
+
+    // 100 Actively Traded HKEX Stocks/ETFs + 6 Multi-Asset Sample Entries = 106 Defaults
+    const DEFAULT_SECMASTER = [
+      // --- TOP 100 HKEX STOCKS & ETFS ---
+      ['KYG875721634','0700.HK','Tencent Holdings','XHKG','HKD','EQ',1],
+      ['KYG017191142','9988.HK','Alibaba Group-W','XHKG','HKD','EQ',1],
+      ['GB0005405286','0005.HK','HSBC Holdings','XHKG','HKD','EQ',1],
+      ['KYG596691041','3690.HK','Meituan-W','XHKG','HKD','EQ',1],
+      ['KYG9830T1067','1810.HK','Xiaomi Corp-W','XHKG','HKD','EQ',1],
+      ['HK0000069689','1299.HK','AIA Group','XHKG','HKD','EQ',1],
+      ['HK0388045442','0388.HK','HKEX','XHKG','HKD','EQ',1],
+      ['HK0981016278','0981.HK','SMIC','XHKG','HKD','EQ',1],
+      ['CNE100000296','1211.HK','BYD Company','XHKG','HKD','EQ',1],
+      ['CNE1000002H1','0939.HK','China Construction Bank','XHKG','HKD','EQ',1],
+      ['CNE1000003G1','1398.HK','ICBC','XHKG','HKD','EQ',1],
+      ['HK0941009539','0941.HK','China Mobile','XHKG','HKD','EQ',1],
+      ['CNE1000003X6','2318.HK','Ping An Insurance','XHKG','HKD','EQ',1],
+      ['CNE1000001Z5','3988.HK','Bank of China','XHKG','HKD','EQ',1],
+      ['HK0883013259','0883.HK','CNOOC','XHKG','HKD','EQ',1],
+      ['CNE1000003W8','0857.HK','PetroChina','XHKG','HKD','EQ',1],
+      ['CNE1000002Q2','0386.HK','Sinopec Corp','XHKG','HKD','EQ',1],
+      ['CNE1000002R0','1088.HK','China Shenhua','XHKG','HKD','EQ',1],
+      ['CNE1000002M1','3968.HK','China Merchants Bank','XHKG','HKD','EQ',1],
+      ['CNE1000002L3','2628.HK','China Life Insurance','XHKG','HKD','EQ',1],
+      ['KYG8208B1014','9618.HK','JD.com-SW','XHKG','HKD','EQ',1],
+      ['KYG6427A1022','9999.HK','NetEase-S','XHKG','HKD','EQ',1],
+      ['KYG532631028','1024.HK','Kuaishou-W','XHKG','HKD','EQ',1],
+      ['KYG070341048','9888.HK','Baidu-SW','XHKG','HKD','EQ',1],
+      ['KYG9066F1019','9961.HK','Trip.com-S','XHKG','HKD','EQ',1],
+      ['KYG040111059','2020.HK','ANTA Sports','XHKG','HKD','EQ',1],
+      ['HK0669013440','0669.HK','Techtronic Industries','XHKG','HKD','EQ',1],
+      ['HK0992009065','0992.HK','Lenovo Group','XHKG','HKD','EQ',1],
+      ['HK0000218211','1347.HK','Hua Hong Semiconductor','XHKG','HKD','EQ',1],
+      ['KYG970081173','2269.HK','WuXi Biologics','XHKG','HKD','EQ',1],
+      ['CNE100003F19','2359.HK','WuXi AppTec','XHKG','HKD','EQ',1],
+      ['KYG0146B1032','9926.HK','Akeso Inc','XHKG','HKD','EQ',1],
+      ['KYG4818G1010','1801.HK','Innovent Biologics','XHKG','HKD','EQ',1],
+      ['KYG7170M1033','9992.HK','Pop Mart Intl','XHKG','HKD','EQ',1],
+      ['KYG5479M1050','2015.HK','Li Auto-W','XHKG','HKD','EQ',1],
+      ['KYG982AW1003','9868.HK','XPeng-W','XHKG','HKD','EQ',1],
+      ['KYG3777B1032','0175.HK','Geely Automobile','XHKG','HKD','EQ',1],
+      ['KYG217651051','0001.HK','CK Hutchison','XHKG','HKD','EQ',1],
+      ['HK0002007356','0002.HK','CLP Holdings','XHKG','HKD','EQ',1],
+      ['HK0003000038','0003.HK','HK & China Gas','XHKG','HKD','EQ',1],
+      ['HK0006000050','0006.HK','Power Assets','XHKG','HKD','EQ',1],
+      ['HK0011000095','0011.HK','Hang Seng Bank','XHKG','HKD','EQ',1],
+      ['HK0012000102','0012.HK','Henderson Land','XHKG','HKD','EQ',1],
+      ['HK0016000132','0016.HK','SHK Properties','XHKG','HKD','EQ',1],
+      ['HK0000608585','0017.HK','New World Development','XHKG','HKD','EQ',1],
+      ['HK0027032686','0027.HK','Galaxy Entertainment','XHKG','HKD','EQ',1],
+      ['KYG7800X1079','1928.HK','Sands China','XHKG','HKD','EQ',1],
+      ['HK2388011192','2388.HK','BOC Hong Kong','XHKG','HKD','EQ',1],
+      ['KYG2177B1014','1113.HK','CK Asset Holdings','XHKG','HKD','EQ',1],
+      ['HK0823032773','0823.HK','Link REIT','XHKG','HKD','EQ',1],
+      ['HK0267001375','0267.HK','CITIC Limited','XHKG','HKD','EQ',1],
+      ['HK1093012172','1093.HK','CSPC Pharmaceutical','XHKG','HKD','EQ',1],
+      ['CNE100000502','2899.HK','Zijin Mining','XHKG','HKD','EQ',1],
+      ['HK2800008706','2800.HK','Tracker Fund of HK','XHKG','HKD','ETF',1],
+      ['HK0000643327','3033.HK','CSOP HS Tech ETF','XHKG','HKD','ETF',1],
+      ['HK2828013055','2828.HK','Hang Seng China Ent ETF','XHKG','HKD','ETF',1],
+      ['HK0066009694','0066.HK','MTR Corporation','XHKG','HKD','EQ',1],
+      ['HK0101000591','0101.HK','Hang Lung Properties','XHKG','HKD','EQ',1],
+      ['BMG0171K1018','0241.HK','Alibaba Health','XHKG','HKD','EQ',1],
+      ['HK0285041858','0285.HK','BYD Electronic','XHKG','HKD','EQ',1],
+      ['KYG960071028','0288.HK','WH Group','XHKG','HKD','EQ',1],
+      ['HK0291001490','0291.HK','China Resources Beer','XHKG','HKD','EQ',1],
+      ['BMG677491531','0316.HK','Orient Overseas Intl','XHKG','HKD','EQ',1],
+      ['KYG8878S1030','0322.HK','Tingyi Holding','XHKG','HKD','EQ',1],
+      ['HK0688002218','0688.HK','China Overseas Land','XHKG','HKD','EQ',1],
+      ['CNE1000002V2','0728.HK','China Telecom','XHKG','HKD','EQ',1],
+      ['HK0000049939','0762.HK','China Unicom','XHKG','HKD','EQ',1],
+      ['CNE100003688','0788.HK','China Tower','XHKG','HKD','EQ',1],
+      ['HK0836012952','0836.HK','China Resources Power','XHKG','HKD','EQ',1],
+      ['KYG9828G1082','0868.HK','Xinyi Glass','XHKG','HKD','EQ',1],
+      ['CNE1000001W2','0914.HK','Anhui Conch Cement','XHKG','HKD','EQ',1],
+      ['KYG5635P1090','0960.HK','Longfor Group','XHKG','HKD','EQ',1],
+      ['KYG9829N1025','0968.HK','Xinyi Solar','XHKG','HKD','EQ',1],
+      ['BMG2178K1009','1038.HK','CK Infrastructure','XHKG','HKD','EQ',1],
+      ['KYG4402L1510','1044.HK','Hengan International','XHKG','HKD','EQ',1],
+      ['KYG2108Y1052','1109.HK','China Resources Land','XHKG','HKD','EQ',1],
+      ['KYG8167W1380','1177.HK','Sino Biopharmaceutical','XHKG','HKD','EQ',1],
+      ['KYG2122G1064','1209.HK','China Res Mixc Lifestyle','XHKG','HKD','EQ',1],
+      ['CNE100000Q43','1288.HK','Agricultural Bank of China','XHKG','HKD','EQ',1],
+      ['KYG211501005','1378.HK','China Hongqiao','XHKG','HKD','EQ',1],
+      ['CNE1000029W3','1658.HK','Postal Savings Bank','XHKG','HKD','EQ',1],
+      ['KYG1674K1013','1876.HK','Budweiser APAC','XHKG','HKD','EQ',1],
+      ['KYG211461085','1929.HK','Chow Tai Fook','XHKG','HKD','EQ',1],
+      ['KYG9593A1040','1997.HK','Wharf REIC','XHKG','HKD','EQ',1],
+      ['CNE100000Q35','2238.HK','GAC Group','XHKG','HKD','EQ',1],
+      ['KYG8087W1015','2313.HK','Shenzhou International','XHKG','HKD','EQ',1],
+      ['KYG210961051','2319.HK','China Mengniu Dairy','XHKG','HKD','EQ',1],
+      ['KYG5496K1242','2331.HK','Li Ning Company','XHKG','HKD','EQ',1],
+      ['CNE1000004L9','2338.HK','Weichai Power','XHKG','HKD','EQ',1],
+      ['KYG8586D1097','2382.HK','Sunny Optical','XHKG','HKD','EQ',1],
+      ['CNE1000009Q7','2601.HK','China Pacific Insurance','XHKG','HKD','EQ',1],
+      ['KYG3066L1014','2688.HK','ENN Energy','XHKG','HKD','EQ',1],
+      ['CNE100000205','3328.HK','Bank of Communications','XHKG','HKD','EQ',1],
+      ['KYG549581067','3692.HK','Hansoh Pharmaceutical','XHKG','HKD','EQ',1],
+      ['CNE1000016V2','6030.HK','CITIC Securities','XHKG','HKD','EQ',1],
+      ['KYG5074A1004','6618.HK','JD Health','XHKG','HKD','EQ',1],
+      ['CNE1000048K8','6690.HK','Haier Smart Home','XHKG','HKD','EQ',1],
+      ['KYG4290A1013','6862.HK','Haidilao International','XHKG','HKD','EQ',1],
+      ['CNE100004272','9633.HK','Nongfu Spring','XHKG','HKD','EQ',1],
+      ['KYG3902L1095','9698.HK','GDS Holdings-SW','XHKG','HKD','EQ',1],
+      ['KYG0535Q1331','0522.HK','ASMPT Limited','XHKG','HKD','EQ',1],
+      ['KYG5257K1076','1888.HK','Kingboard Laminates','XHKG','HKD','EQ',1],
+      ['KYG1146Y1017','6160.HK','BeOne Medicines (BeiGene)','XHKG','HKD','EQ',1],
+      ['KYG8062L1041','0020.HK','SenseTime-W','XHKG','HKD','EQ',1],
+      // --- 6 MULTI-ASSET SAMPLE ENTRIES ---
+      ['US02079K3059','GOOGL','Alphabet Inc.','XNAS','USD','EQ',1],
+      ['US46625H1005','JPM','JPMorgan Chase','XNYS','USD','EQ',1],
+      ['US5949181045','MSFT','Microsoft Corp.','XNAS','USD','EQ',1],
+      ['US67066G1040','NVDA','NVIDIA Corp.','XNAS','USD','EQ',1],
+      ['XC0009690001','ESZ6','E-mini S&P 500 Dec26','XCME','USD','FUT',50],
+      ['US0378331005','AAPL 230C','Apple Dec 230 Call','XOPQ','USD','OPT',100]
+    ].map(([isin, symbol, name, mic, currency, assetClass, multiplier]) => ({
+      isin, symbol, shortCode: symbol.endsWith('.HK') ? symbol.replace('.HK', '') : symbol,
+      name, mic, currency, assetClass, multiplier
+    }));
+
+    let secMasterData = [];
+    let secMasterEnabled = true;
+    let smAssetFilter = 'ALL';
+    let lastNormalizedFixCount = 0;
+    let lastNormalizedFileCount = 0;
+
+    let reconMode = 'ACCT_SYMBOL_NET';
+    let tableFilter = 'ALL';
+    let selectedReconKey = null;
+    let inputsCollapsed = false;
+
+    let fileHeaders = [];
+    let colMapping = {};
+    let detectedDelim = ',';
+    let lastReconRows = [];
+
+    // =========================================================================
+    // SECURITY MASTER STORAGE, LOOKUP & UI
+    // =========================================================================
+    function loadSecMaster() {
+      try {
+        const raw = localStorage.getItem(SECMASTER_STORAGE_KEY);
+        secMasterData = raw ? JSON.parse(raw) : structuredClone(DEFAULT_SECMASTER);
+      } catch (e) {
+        secMasterData = structuredClone(DEFAULT_SECMASTER);
+      }
+      updateSecMasterCountBadge();
+    }
+
+    function saveSecMaster() {
+      try {
+        localStorage.setItem(SECMASTER_STORAGE_KEY, JSON.stringify(secMasterData));
+      } catch (e) {}
+      updateSecMasterCountBadge();
+    }
+
+    function updateSecMasterCountBadge() {
+      document.getElementById('nav-sm-count').textContent = secMasterData.length;
+    }
+
+    function lookupSecMaster(rawIsin, rawSymbol, currency) {
+      const isinCand = (rawIsin || '').trim().toUpperCase();
+      const symCand = (rawSymbol || '').trim().toUpperCase();
+      const ccyCand = (currency || '').trim().toUpperCase();
+
+      const effectiveIsin = ISIN_REGEX.test(isinCand) ? isinCand : (ISIN_REGEX.test(symCand) ? symCand : '');
+
+      if (effectiveIsin) {
+        // 1. Lookup by (ISIN + Currency) first
+        if (ccyCand) {
+          const exact = secMasterData.find(s => s.isin === effectiveIsin && s.currency === ccyCand);
+          if (exact) return { match: exact, via: 'ISIN+CCY', rawId: effectiveIsin, unmappedIsin: null };
+        }
+        // 2. Fallback to ISIN alone
+        const byIsin = secMasterData.find(s => s.isin === effectiveIsin);
+        if (byIsin) return { match: byIsin, via: 'ISIN', rawId: effectiveIsin, unmappedIsin: null };
+        return { match: null, via: null, rawId: effectiveIsin, unmappedIsin: effectiveIsin };
+      }
+
+      // 3. Normalize bare HK numeric codes (e.g., 700, 0700, 0005, 9988) -> 0700.HK
+      if (/^\d{1,5}$/.test(symCand)) {
+        const padded = symCand.padStart(4, '0');
+        const byCode = secMasterData.find(s => s.shortCode === padded || s.symbol === `${padded}.HK`);
+        if (byCode) return { match: byCode, via: 'SHORT_CODE', rawId: symCand, unmappedIsin: null };
+      }
+
+      // 4. Direct canonical symbol match (for multiplier/name enrichment)
+      const bySym = secMasterData.find(s => s.symbol === symCand);
+      if (bySym) return { match: bySym, via: 'SYMBOL', rawId: symCand, unmappedIsin: null };
+
+      return { match: null, via: null, rawId: symCand, unmappedIsin: null };
+    }
+
+    function switchMainView(view) {
+      const isRecon = view === 'recon';
+      document.getElementById('view-recon').classList.toggle('hidden', !isRecon);
+      document.getElementById('view-secmaster').classList.toggle('hidden', isRecon);
+      document.getElementById('recon-header-actions').classList.toggle('hidden', !isRecon);
+
+      document.getElementById('nav-btn-recon').className = isRecon
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer bg-white text-[#1F1E1D] shadow-sm'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-[#6B6862] hover:text-[#1F1E1D]';
+      document.getElementById('nav-btn-secmaster').className = !isRecon
+        ? 'px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer bg-white text-[#1F1E1D] shadow-sm'
+        : 'px-3.5 py-1.5 rounded-lg text-xs font-medium transition cursor-pointer text-[#6B6862] hover:text-[#1F1E1D]';
+
+      if (!isRecon) renderSecMasterTable();
+    }
+
+    function toggleSecMasterResolution() {
+      secMasterEnabled = !secMasterEnabled;
+      const btn = document.getElementById('btn-secmaster-toggle');
+      const dot = document.getElementById('sm-toggle-dot');
+      const lbl = document.getElementById('sm-toggle-label');
+      if (secMasterEnabled) {
+        btn.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer bg-[#EDF7F2] text-[#276749] border border-[#C6E6D5]';
+        dot.className = 'w-2 h-2 rounded-full bg-[#276749]';
+        lbl.textContent = 'SecMaster ISIN Resolution: ON';
+      } else {
+        btn.className = 'inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer bg-[#FDF2F0] text-[#B83B2E] border border-[#F2CCC7]';
+        dot.className = 'w-2 h-2 rounded-full bg-[#B83B2E]';
+        lbl.textContent = 'SecMaster ISIN Resolution: OFF';
+      }
+      runReconciliation();
+    }
+
+    function setSecMasterAssetFilter(asset) {
+      smAssetFilter = asset;
+      document.querySelectorAll('.sm-asset-pill').forEach(btn => {
+        const active = btn.dataset.smAsset === asset;
+        btn.className = `sm-asset-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
+          active ? 'bg-[#1F1E1D] text-white' : 'text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EFECE6]'
+        }`;
+      });
+      renderSecMasterTable();
+    }
+
+    function renderSecMasterTable() {
+      const q = (document.getElementById('sm-search').value || '').trim().toLowerCase();
+      const filtered = secMasterData.filter(s => {
+        if (smAssetFilter !== 'ALL' && s.assetClass !== smAssetFilter) return false;
+        if (q && !(
+          s.isin.toLowerCase().includes(q) ||
+          s.symbol.toLowerCase().includes(q) ||
+          s.shortCode.toLowerCase().includes(q) ||
+          s.name.toLowerCase().includes(q)
+        )) return false;
+        return true;
+      });
+
+      document.getElementById('sm-visible-count').textContent = `${filtered.length} of ${secMasterData.length} entries`;
+      const tbody = document.getElementById('secmaster-table-body');
+      tbody.innerHTML = filtered.map(s => `
+        <tr class="hover:bg-[#FAF9F6] transition">
+          <td class="py-2.5 px-4 font-mono font-medium text-[#B85535]">${s.isin}</td>
+          <td class="py-2.5 px-3 font-mono font-semibold text-[#1F1E1D]">${s.symbol}</td>
+          <td class="py-2.5 px-3 font-mono text-[#6B6862]">${s.shortCode}</td>
+          <td class="py-2.5 px-3 text-[#1F1E1D]">${s.name}</td>
+          <td class="py-2.5 px-3 font-mono text-[#6B6862]">${s.mic}</td>
+          <td class="py-2.5 px-3 font-mono text-[#6B6862]">${s.currency}</td>
+          <td class="py-2.5 px-3"><span class="px-2 py-0.5 rounded-full text-[10px] font-mono bg-[#F3F1EC] text-[#6B6862] border border-[#E5E2DC]">${s.assetClass}</span></td>
+          <td class="py-2.5 px-3 text-right font-mono text-[#1F1E1D]">${s.multiplier}x</td>
+          <td class="py-2.5 px-4 text-right">
+            <button onclick="deleteSecMasterEntry('${s.isin}', '${s.symbol}')" class="text-[11px] text-[#B83B2E] hover:underline cursor-pointer">Delete</button>
+          </td>
+        </tr>`).join('');
+    }
+
+    function addSecMasterEntry(e) {
+      e.preventDefault();
+      const isin = document.getElementById('sm-add-isin').value.trim().toUpperCase();
+      const symbol = document.getElementById('sm-add-symbol').value.trim().toUpperCase();
+      const name = document.getElementById('sm-add-name').value.trim() || symbol;
+      const mic = document.getElementById('sm-add-mic').value.trim().toUpperCase() || 'XHKG';
+      const currency = document.getElementById('sm-add-ccy').value.trim().toUpperCase() || 'HKD';
+      const assetClass = document.getElementById('sm-add-asset').value;
+      const multiplier = parseFloat(document.getElementById('sm-add-mult').value) || 1;
+      const shortCode = symbol.endsWith('.HK') ? symbol.replace('.HK', '') : symbol;
+
+      const idx = secMasterData.findIndex(s => s.isin === isin && s.currency === currency);
+      const entry = { isin, symbol, shortCode, name, mic, currency, assetClass, multiplier };
+      if (idx >= 0) secMasterData[idx] = entry;
+      else secMasterData.unshift(entry);
+
+      saveSecMaster();
+      renderSecMasterTable();
+      runReconciliation();
+      e.target.reset();
+      document.getElementById('sm-add-mic').value = 'XHKG';
+      document.getElementById('sm-add-ccy').value = 'HKD';
+      document.getElementById('sm-add-mult').value = '1';
+      showToast(`Saved ${isin} -> ${symbol} in Security Master.`, 'success');
+    }
+
+    function deleteSecMasterEntry(isin, symbol) {
+      secMasterData = secMasterData.filter(s => !(s.isin === isin && s.symbol === symbol));
+      saveSecMaster();
+      renderSecMasterTable();
+      runReconciliation();
+      showToast(`Removed ${symbol} (${isin}) from Security Master.`, 'info');
+    }
+
+    function resetSecMasterDefaults() {
+      secMasterData = structuredClone(DEFAULT_SECMASTER);
+      saveSecMaster();
+      renderSecMasterTable();
+      runReconciliation();
+      showToast('Reset Security Master to 100 HKEX + 6 Multi-Asset defaults.', 'success');
+    }
+
+    function openBulkModal() {
+      document.getElementById('bulk-modal').classList.remove('hidden');
+    }
+    function closeBulkModal() {
+      document.getElementById('bulk-modal').classList.add('hidden');
+    }
+    function applyBulkPaste() {
+      const text = document.getElementById('bulk-paste-input').value.trim();
+      if (!text) return;
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      let count = 0;
+      lines.forEach(line => {
+        const sep = line.includes('\t') ? '\t' : ',';
+        const cols = line.split(sep).map(c => c.trim());
+        if (cols.length < 2 || cols[0].toLowerCase() === 'isin') return;
+        const isin = cols[0].toUpperCase();
+        const symbol = cols[1].toUpperCase();
+        const name = cols[2] || symbol;
+        const mic = (cols[3] || 'XHKG').toUpperCase();
+        const currency = (cols[4] || 'HKD').toUpperCase();
+        const multiplier = parseFloat(cols[5]) || 1;
+        const shortCode = symbol.endsWith('.HK') ? symbol.replace('.HK', '') : symbol;
+        const entry = { isin, symbol, shortCode, name, mic, currency, assetClass: 'EQ', multiplier };
+        const idx = secMasterData.findIndex(s => s.isin === isin && s.currency === currency);
+        if (idx >= 0) secMasterData[idx] = entry;
+        else secMasterData.unshift(entry);
+        count++;
+      });
+      saveSecMaster();
+      renderSecMasterTable();
+      runReconciliation();
+      closeBulkModal();
+      document.getElementById('bulk-paste-input').value = '';
+      showToast(`Upserted ${count} securities into Security Master.`, 'success');
+    }
+
+    function exportSecMasterCsv() {
+      const header = ['ISIN', 'Symbol', 'ShortCode', 'Name', 'MIC', 'Currency', 'AssetClass', 'Multiplier'];
+      const lines = [header.join(',')].concat(secMasterData.map(s =>
+        [s.isin, s.symbol, s.shortCode, `"${s.name}"`, s.mic, s.currency, s.assetClass, s.multiplier].join(',')
+      ));
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'secmaster_hkex_100.csv';
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('Exported Security Master to CSV.', 'success');
+    }
+
+    // =========================================================================
+    // FIX 4.2 / 4.4 PARSER (FILL AGGREGATION + BUST/CANCEL + SECMASTER ISIN)
+    // =========================================================================
+    function parseFixMessages(rawText) {
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const parsedMsgs = [];
+      let detectedSepLabel = 'Auto-delimiter';
+      let normalizedCount = 0;
+
+      for (const rawLine of lines) {
+        const fixStart = rawLine.indexOf('8=FIX');
+        const line = fixStart >= 0 ? rawLine.slice(fixStart) : rawLine;
+
+        let sep = '|';
+        if (line.includes('\x01')) { sep = '\x01'; detectedSepLabel = 'SOH (\\x01)'; }
+        else if (line.includes('^A')) { sep = '^A'; detectedSepLabel = '^A'; }
+        else if (line.includes('|')) { sep = '|'; detectedSepLabel = 'Pipe (|)'; }
+        else if (line.includes(';')) { sep = ';'; detectedSepLabel = 'Semicolon (;)'; }
+        else { sep = ' '; detectedSepLabel = 'Space'; }
+
+        const parts = sep === ' ' ? line.split(/\s+/) : line.split(sep);
+        const tags = {};
+        const tagOrder = [];
+
+        for (const p of parts) {
+          const eqIdx = p.indexOf('=');
+          if (eqIdx > 0) {
+            const k = p.slice(0, eqIdx).trim();
+            const v = p.slice(eqIdx + 1).trim();
+            if (k && v !== '') {
+              tags[k] = v;
+              tagOrder.push({ k, v });
+            }
+          }
+        }
+
+        if (tags['35'] && tags['35'] !== '8') continue;
+        if (!tags['55'] && !tags['48'] && !tags['11'] && !tags['17']) continue;
+
+        const execTransType = tags['20'] || '0';
+        const execType = tags['150'] || '';
+        const ordStatus = tags['39'] || '';
+        const isBust = (execTransType === '1' || execType === 'H');
+        const isCancel = (!isBust && (execType === '4' || ordStatus === '4'));
+        const isFill = (!isBust && !isCancel && (execType === '1' || execType === '2' || execType === 'F' || (!execType && (tags['32'] || tags['14']))));
+        if (!isBust && !isFill && !isCancel) continue;
+
+        const rawSide = (tags['54'] || '1').toUpperCase();
+        const side = (rawSide === '2' || rawSide === '5' || rawSide === 'S' || rawSide === 'SELL' || rawSide === 'SS') ? 'SELL' : 'BUY';
+        const rawSym = (tags['55'] || '').trim();
+        const rawSecId = (tags['48'] || '').trim();
+        const idSource = (tags['22'] || '').trim();
+        const currency = (tags['15'] || '').trim().toUpperCase();
+        const rawIsin = (idSource === '4' && rawSecId) ? rawSecId : (ISIN_REGEX.test(rawSecId) ? rawSecId : '');
+
+        let symbol = rawSym || rawSecId || 'UNKNOWN';
+        let secMasterMatch = null;
+        let resolvedViaSecMaster = false;
+        let unmappedIsin = null;
+        let rawIdentifier = rawIsin || rawSym || rawSecId;
+
+        if (secMasterEnabled) {
+          const res = lookupSecMaster(rawIsin, rawSym, currency);
+          if (res.match) {
+            secMasterMatch = res.match;
+            if (res.via === 'ISIN+CCY' || res.via === 'ISIN' || res.via === 'SHORT_CODE') {
+              symbol = res.match.symbol;
+              resolvedViaSecMaster = true;
+              normalizedCount++;
+            }
+          } else if (res.unmappedIsin) {
+            unmappedIsin = res.unmappedIsin;
+          }
+        }
+
+        const account = (tags['1'] || 'DEFAULT').trim();
+        const orderId = (tags['11'] || tags['37'] || 'NO_ORDID').trim();
+        const execId = (tags['17'] || `${orderId}_${parsedMsgs.length + 1}`).trim();
+        const execRefId = (tags['19'] || '').trim();
+        const secType = (tags['167'] || (secMasterMatch ? secMasterMatch.assetClass : (symbol.includes(' ') ? 'OPT' : 'EQ'))).trim().toUpperCase();
+        const explicitMult = tags['231'] ? parseFloat(tags['231']) : null;
+        const multiplier = (explicitMult && explicitMult > 0)
+          ? explicitMult
+          : (secMasterMatch ? secMasterMatch.multiplier : (secType === 'OPT' ? 100 : 1));
+
+        let qty = tags['32'] !== undefined ? Math.abs(parseFloat(tags['32'])) : Math.abs(parseFloat(tags['14'] || '0'));
+        let px = tags['31'] !== undefined ? parseFloat(tags['31']) : parseFloat(tags['6'] || '0');
+        if (isNaN(qty)) qty = 0;
+        if (isNaN(px)) px = 0;
+
+        const cancelReason = isCancel
+          ? (tags['58'] || (tags['378'] ? `ExecRestatementReason=${tags['378']}` : 'Unsolicited Cancel'))
+          : '';
+        const cumQty = parseFloat(tags['14'] || '0') || 0;
+
+        if (isCancel) {
+          // Never double-count CumQty on a 150=4 cancel report; fills are aggregated from 150=1/2/F
+          qty = 0;
+          px = 0;
+        }
+
+        parsedMsgs.push({
+          rawLine, tags, tagOrder, orderId, execId, execRefId,
+          symbol, account, side, qty, px, cumQty, secType, multiplier, currency,
+          rawIdentifier, resolvedViaSecMaster, secMasterMatch, unmappedIsin,
+          hasExplicitMult: !!(explicitMult && explicitMult > 0),
+          isBust, isCancel, cancelReason, bustedByRef: false
+        });
+      }
+
+      // Link busts to original ExecIDs via Tag 19 (ExecRefID)
+      const byExecId = {};
+      parsedMsgs.forEach(m => { if (!m.isBust && !m.isCancel) byExecId[m.execId] = m; });
+
+      let bustCount = 0;
+      let cancelCount = 0;
+      const effectiveFills = [];
+      parsedMsgs.forEach(m => {
+        if (m.isBust) {
+          bustCount++;
+          if (m.execRefId && byExecId[m.execRefId]) {
+            byExecId[m.execRefId].bustedByRef = true;
+          } else {
+            effectiveFills.push({ ...m, effectiveQty: -m.qty, isDeduction: true });
+          }
+        } else if (m.isCancel) {
+          cancelCount++;
+          effectiveFills.push({ ...m, effectiveQty: 0, isDeduction: false });
+        }
+      });
+
+      parsedMsgs.forEach(m => {
+        if (!m.isBust && !m.isCancel) {
+          effectiveFills.push({ ...m, effectiveQty: m.bustedByRef ? 0 : m.qty, isDeduction: false });
+        }
+      });
+
+      const activeFills = parsedMsgs.filter(m => !m.isBust && !m.isCancel && !m.bustedByRef).length;
+      const cancelSuffix = cancelCount > 0 ? ` · ${cancelCount} cancel${cancelCount !== 1 ? 's' : ''}` : '';
+      document.getElementById('fix-parse-badge').textContent = `${parsedMsgs.length} msgs · ${activeFills} active · ${bustCount} bust${bustCount !== 1 ? 's' : ''}${cancelSuffix}`;
+      document.getElementById('fix-delim-badge').textContent = detectedSepLabel;
+      lastNormalizedFixCount = normalizedCount;
+
+      return { allMsgs: parsedMsgs, effectiveFills };
+    }
+
+    // =========================================================================
+    // DELIMITED FILE PARSER & INTERACTIVE COLUMN MAPPING
+    // =========================================================================
+    function detectDelimiter(text) {
+      const firstLine = text.split(/\r?\n/).find(l => l.trim().length > 0) || '';
+      const candidates = [
+        { d: '\t', label: 'TSV (Tab)', count: (firstLine.match(/\t/g) || []).length },
+        { d: ',', label: 'CSV (Comma)', count: (firstLine.match(/,/g) || []).length },
+        { d: '|', label: 'Pipe (|)', count: (firstLine.match(/\|/g) || []).length },
+        { d: ';', label: 'Semicolon (;)', count: (firstLine.match(/;/g) || []).length }
+      ];
+      candidates.sort((a, b) => b.count - a.count);
+      return candidates[0].count > 0 ? candidates[0] : { d: ',', label: 'CSV (Comma)' };
+    }
+
+    function autoMapHeaders(headers) {
+      const mapping = {};
+      MAPPING_FIELDS.forEach(f => {
+        mapping[f.key] = '';
+        for (let i = 0; i < headers.length; i++) {
+          const norm = headers[i].toLowerCase().replace(/[^a-z0-9/]/g, '');
+          if (f.patterns.some(p => norm === p || norm.includes(p))) {
+            mapping[f.key] = String(i);
+            break;
+          }
+        }
+      });
+      return mapping;
+    }
+
+    function renderColumnMappingBar() {
+      const grid = document.getElementById('col-mapping-grid');
+      if (fileHeaders.length === 0) {
+        grid.innerHTML = '<div class="col-span-full text-[11px] text-[#8C8880] py-1">Paste a delimited file with a header row to auto-map columns.</div>';
+        return;
+      }
+      grid.innerHTML = MAPPING_FIELDS.map(f => {
+        const opts = ['<option value="">-- None --</option>'].concat(
+          fileHeaders.map((h, idx) => `<option value="${idx}" ${colMapping[f.key] === String(idx) ? 'selected' : ''}>${h}</option>`)
+        ).join('');
+        return `
+          <div class="flex flex-col gap-0.5">
+            <label class="text-[10px] text-[#6B6862]">${f.label}</label>
+            <select onchange="updateColMapping('${f.key}', this.value)" class="bg-white border border-[#DDD9D0] focus:border-[#D97757] focus:outline-none rounded-md px-1.5 py-1 text-[11px] font-mono text-[#1F1E1D] cursor-pointer">
+              ${opts}
+            </select>
+          </div>`;
+      }).join('');
+    }
+
+    function updateColMapping(fieldKey, colIdx) {
+      colMapping[fieldKey] = colIdx;
+      runReconciliation();
+    }
+
+    function onFileTextChange() {
+      const text = document.getElementById('file-input').value;
+      const det = detectDelimiter(text);
+      detectedDelim = det.d;
+      document.getElementById('detected-delim-badge').textContent = text.trim() ? `Detected: ${det.label}` : 'Detected: --';
+
+      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length > 0) {
+        const newHeaders = lines[0].split(detectedDelim).map(h => h.trim());
+        if (JSON.stringify(newHeaders) !== JSON.stringify(fileHeaders)) {
+          fileHeaders = newHeaders;
+          colMapping = autoMapHeaders(fileHeaders);
+          renderColumnMappingBar();
+        }
+      } else {
+        fileHeaders = [];
+        colMapping = {};
+        renderColumnMappingBar();
+      }
+      runReconciliation();
+    }
+
+    function parseDelimitedFile(rawText) {
+      const lines = rawText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      if (lines.length <= 1) {
+        document.getElementById('file-parse-badge').textContent = '0 rows';
+        lastNormalizedFileCount = 0;
+        return [];
+      }
+
+      const rows = [];
+      let normalizedCount = 0;
+      for (let i = 1; i < lines.length; i++) {
+        const cols = lines[i].split(detectedDelim).map(c => c.trim());
+        const getVal = (key) => {
+          const idx = colMapping[key];
+          return (idx !== '' && idx !== undefined && cols[idx] !== undefined) ? cols[idx] : '';
+        };
+
+        const rawQty = parseFloat((getVal('qty') || '0').replace(/,/g, ''));
+        const rawPx = parseFloat((getVal('price') || '0').replace(/[$,]/g, ''));
+        const rawSide = (getVal('side') || '').toUpperCase();
+
+        let side = 'BUY';
+        if (['S', 'SELL', 'SS', 'SHORT', '2', '5'].includes(rawSide)) side = 'SELL';
+        else if (['B', 'BUY', '1'].includes(rawSide)) side = 'BUY';
+        else if (rawQty < 0) side = 'SELL';
+
+        const qty = isNaN(rawQty) ? 0 : Math.abs(rawQty);
+        const px = isNaN(rawPx) ? 0 : rawPx;
+        const rawIsin = getVal('isin').trim();
+        const rawSym = getVal('symbol').trim();
+
+        let symbol = rawSym || rawIsin || 'UNKNOWN';
+        let secMasterMatch = null;
+        let resolvedViaSecMaster = false;
+        let unmappedIsin = null;
+        let rawIdentifier = rawIsin || rawSym;
+
+        if (secMasterEnabled) {
+          const res = lookupSecMaster(rawIsin, rawSym, '');
+          if (res.match) {
+            secMasterMatch = res.match;
+            if (res.via === 'ISIN+CCY' || res.via === 'ISIN' || res.via === 'SHORT_CODE') {
+              symbol = res.match.symbol;
+              resolvedViaSecMaster = true;
+              normalizedCount++;
+            }
+          } else if (res.unmappedIsin) {
+            unmappedIsin = res.unmappedIsin;
+          }
+        }
+
+        const account = getVal('account') || 'DEFAULT';
+        const orderId = getVal('orderId') || `ROW_${i}`;
+        const execId = getVal('execId') || `FEXEC_${i}`;
+        const secType = (getVal('secType') || (secMasterMatch ? secMasterMatch.assetClass : (symbol.includes(' ') ? 'OPT' : 'EQ'))).toUpperCase();
+        const explicitMult = getVal('multiplier') ? parseFloat(getVal('multiplier')) : null;
+        const multiplier = (explicitMult && explicitMult > 0)
+          ? explicitMult
+          : (secMasterMatch ? secMasterMatch.multiplier : (secType === 'OPT' ? 100 : 1));
+
+        rows.push({
+          rowNum: i, rawLine: lines[i], cols, orderId, execId,
+          symbol, account, side, qty, px, secType, multiplier,
+          rawIdentifier, resolvedViaSecMaster, secMasterMatch, unmappedIsin,
+          hasExplicitMult: !!(explicitMult && explicitMult > 0)
+        });
+      }
+
+      document.getElementById('file-parse-badge').textContent = `${rows.length} rows`;
+      lastNormalizedFileCount = normalizedCount;
+      return rows;
+    }
+
+    // =========================================================================
+    // RECONCILIATION ENGINE (6 MODES + ZERO-DEFAULT TOLERANCES)
+    // =========================================================================
+    function getReconKey(item, mode) {
+      switch (mode) {
+        case 'ORDER_ID': return item.orderId;
+        case 'EXEC_ID': return item.execId;
+        case 'SYMBOL_NET': return item.symbol;
+        case 'ACCT_SYMBOL_NET': return `${item.account} · ${item.symbol}`;
+        case 'ACCT_SYMBOL_SIDE': return `${item.account} · ${item.symbol} · ${item.side}`;
+        case 'NOTIONAL': return `${item.account} · ${item.symbol}`;
+        default: return item.symbol;
+      }
+    }
+
+    function isSignedNetMode(mode) {
+      return mode === 'SYMBOL_NET' || mode === 'ACCT_SYMBOL_NET' || mode === 'NOTIONAL';
+    }
+
+    function runReconciliation() {
+      const fixText = document.getElementById('fix-input').value;
+      const fileText = document.getElementById('file-input').value;
+
+      const { allMsgs, effectiveFills } = parseFixMessages(fixText);
+      const fileRows = parseDelimitedFile(fileText);
+
+      document.getElementById('sm-resolution-stats').textContent = secMasterEnabled
+        ? `Normalized: ${lastNormalizedFixCount} FIX · ${lastNormalizedFileCount} File`
+        : 'SecMaster Resolution bypassed (raw identifiers)';
+
+      const tolBps = parseFloat(document.getElementById('tol-bps').value) || 0;
+      const tolNotional = parseFloat(document.getElementById('tol-notional').value) || 0;
+
+      const signedNet = isSignedNetMode(reconMode);
+      const buckets = {};
+
+      const ensureBucket = (key, meta) => {
+        if (!buckets[key]) {
+          buckets[key] = {
+            key,
+            symbol: meta.symbol,
+            account: meta.account,
+            secType: meta.secType,
+            multiplier: meta.multiplier,
+            fixQty: 0, fixAbsQty: 0, fixPxQtySum: 0, fixNotional: 0, fixMsgs: [], hasFix: false,
+            fileQty: 0, fileAbsQty: 0, filePxQtySum: 0, fileNotional: 0, fileRows: [], hasFile: false
+          };
+        } else if (meta.hasExplicitMult && meta.multiplier > 1 && buckets[key].multiplier === 1) {
+          // Smart fallback if only one side provided an explicit multiplier
+          buckets[key].multiplier = meta.multiplier;
+        }
+        return buckets[key];
+      };
+
+      effectiveFills.forEach(f => {
+        const key = getReconKey(f, reconMode);
+        const b = ensureBucket(key, f);
+        b.hasFix = true;
+        const sign = signedNet ? (f.side === 'BUY' ? 1 : -1) : 1;
+        const signedQty = f.effectiveQty * sign;
+        b.fixQty += signedQty;
+        if (f.isDeduction) {
+          // Orphan bust without matching ExecRefID: deduct from gross qty & weighted price sum
+          b.fixAbsQty = Math.max(0, b.fixAbsQty - Math.abs(f.effectiveQty));
+          b.fixPxQtySum = Math.max(0, b.fixPxQtySum - Math.abs(f.effectiveQty) * f.px);
+        } else {
+          b.fixAbsQty += Math.abs(f.effectiveQty);
+          b.fixPxQtySum += Math.abs(f.effectiveQty) * f.px;
+        }
+        b.fixNotional += signedQty * f.px * f.multiplier;
+      });
+
+      allMsgs.forEach(m => {
+        const key = getReconKey(m, reconMode);
+        if (buckets[key]) buckets[key].fixMsgs.push(m);
+      });
+
+      fileRows.forEach(r => {
+        const key = getReconKey(r, reconMode);
+        const b = ensureBucket(key, r);
+        b.hasFile = true;
+        b.fileRows.push(r);
+        const sign = signedNet ? (r.side === 'BUY' ? 1 : -1) : 1;
+        const signedQty = r.qty * sign;
+        b.fileQty += signedQty;
+        b.fileAbsQty += Math.abs(r.qty);
+        b.filePxQtySum += Math.abs(r.qty) * r.px;
+        b.fileNotional += signedQty * r.px * r.multiplier;
+      });
+
+      lastReconRows = Object.values(buckets).map(b => {
+        const fixAvgPx = b.fixAbsQty > 0 ? (b.fixPxQtySum / b.fixAbsQty) : 0;
+        const fileAvgPx = b.fileAbsQty > 0 ? (b.filePxQtySum / b.fileAbsQty) : 0;
+        const qtyDiff = b.fixQty - b.fileQty;
+        const pxDiffBps = (fixAvgPx > 0 && fileAvgPx > 0)
+          ? ((fixAvgPx - fileAvgPx) / fixAvgPx) * 10000
+          : (fixAvgPx === fileAvgPx ? 0 : 10000);
+        const notionalDiff = b.fixNotional - b.fileNotional;
+
+        let status = 'MATCHED';
+        let diagnosis = 'FIX execution reports and the delimited file match exactly on quantity, average price, and notional.';
+
+        const hasBust = b.fixMsgs.some(m => m.isBust);
+        const cancelMsgs = b.fixMsgs.filter(m => m.isCancel);
+        const hasCancel = cancelMsgs.length > 0;
+        const cancelNote = hasCancel ? ` (${cancelMsgs[0].cancelReason})` : '';
+
+        if (b.hasFix && !b.hasFile) {
+          if (Math.abs(b.fixQty) < 1e-6) {
+            status = 'MATCHED';
+            if (hasBust) {
+              diagnosis = 'Clean full bust: All FIX executions were busted/canceled (net 0) and no trade is booked in the delimited file.';
+            } else if (hasCancel) {
+              diagnosis = `Clean unsolicited cancel: Order canceled in FIX with 0 filled shares${cancelNote} and omitted from the delimited file.`;
+            }
+          } else {
+            status = 'BREAK';
+            diagnosis = `Unbooked order/execution: FIX reports ${fmtNum(b.fixQty)} (${fmtMoney(b.fixNotional)}), but no matching row was found in the delimited file.`;
+          }
+        } else if (!b.hasFix && b.hasFile) {
+          status = 'BREAK';
+          diagnosis = `Missing in FIX: Delimited file contains ${fmtNum(b.fileQty)} (${fmtMoney(b.fileNotional)}), but no corresponding FIX 35=8 execution was found.`;
+        } else {
+          const absQty = Math.abs(qtyDiff);
+          const absBps = Math.abs(pxDiffBps);
+          const absNot = Math.abs(notionalDiff);
+
+          const isExact = absQty < 1e-6 && absBps < 1e-6 && absNot < 0.01;
+          if (isExact) {
+            status = 'MATCHED';
+            if (hasBust && hasCancel) {
+              diagnosis = `Reconciled cleanly after trade bust and unsolicited cancel${cancelNote} — net quantity (${fmtNum(b.fixQty)}) matches file.`;
+            } else if (hasBust) {
+              diagnosis = `Reconciled cleanly after partial/full trade bust (20=1 / 150=H) — net quantity (${fmtNum(b.fixQty)}) matches file.`;
+            } else if (hasCancel) {
+              diagnosis = `Reconciled cleanly after unsolicited cancel${cancelNote} — partial fill quantity (${fmtNum(b.fixQty)}) matches file.`;
+            }
+          } else if (absQty < 1e-6 && absBps <= tolBps && absNot <= tolNotional) {
+            status = 'WITHIN_TOL';
+            diagnosis = `Minor price/notional variance (${absBps.toFixed(2)} bps / ${fmtMoney(absNot)}), within your configured tolerance thresholds.`;
+          } else {
+            status = 'BREAK';
+            if (absQty > 0 && hasBust) {
+              diagnosis = `Unremoved trade bust: FIX deducted a busted execution (20=1 / 150=H) leaving net ${fmtNum(b.fixQty)}, whereas the delimited file still books ${fmtNum(b.fileQty)} (delta ${fmtNum(qtyDiff)}).`;
+            } else if (absQty > 0 && hasCancel) {
+              diagnosis = `Unsolicited cancel mismatch: FIX recorded an unsolicited cancel (150=4)${cancelNote} leaving net filled qty ${fmtNum(b.fixQty)}, whereas the delimited file booked ${fmtNum(b.fileQty)} (delta ${fmtNum(qtyDiff)}).`;
+            } else if (absQty > 0) {
+              diagnosis = `Quantity mismatch: FIX aggregated ${fmtNum(b.fixQty)} across ${b.fixMsgs.length} message(s), while the delimited file reports ${fmtNum(b.fileQty)} (delta ${fmtNum(qtyDiff)}).`;
+            } else {
+              diagnosis = `Price / Notional variance: Quantities match at ${fmtNum(b.fixQty)} (${b.multiplier}x multiplier), but AvgPx differs by ${pxDiffBps.toFixed(2)} bps (${fmtNum(fixAvgPx, 2)} vs ${fmtNum(fileAvgPx, 2)}), creating a ${fmtMoney(notionalDiff)} notional break.`;
+            }
+          }
+        }
+
+        return { ...b, fixAvgPx, fileAvgPx, qtyDiff, pxDiffBps, notionalDiff, status, diagnosis };
+      });
+
+      const rank = { BREAK: 0, WITHIN_TOL: 1, MATCHED: 2 };
+      lastReconRows.sort((a, b) => (rank[a.status] - rank[b.status]) || a.key.localeCompare(b.key));
+
+      renderKPIs();
+      renderReconTable();
+
+      if (selectedReconKey) {
+        const found = lastReconRows.find(r => r.key === selectedReconKey);
+        if (found) renderDrilldown(found);
+        else closeDrilldown();
+      }
+    }
+
+    // =========================================================================
+    // RENDER KPIS & TABLE
+    // =========================================================================
+    function fmtNum(v, dec = 0) {
+      return Number(v).toLocaleString('en-US', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+    }
+    function fmtMoney(v) {
+      const sign = v < 0 ? '-' : '';
+      return `${sign}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
+    }
+
+    function renderKPIs() {
+      const total = lastReconRows.length;
+      const breaks = lastReconRows.filter(r => r.status === 'BREAK').length;
+      const withinTol = lastReconRows.filter(r => r.status === 'WITHIN_TOL').length;
+      const matched = total - breaks;
+      const rate = total > 0 ? ((matched / total) * 100).toFixed(1) : '0.0';
+      const netDelta = lastReconRows.reduce((s, r) => s + r.notionalDiff, 0);
+
+      document.getElementById('kpi-total').textContent = total;
+      const rateEl = document.getElementById('kpi-match-rate');
+      rateEl.textContent = `${rate}%`;
+      rateEl.className = 'mt-1 font-serif text-3xl font-medium tabular-nums ' + (breaks === 0 ? 'text-[#276749]' : 'text-[#B83B2E]');
+
+      document.getElementById('kpi-breaks').textContent = breaks;
+      document.getElementById('kpi-tol').textContent = withinTol;
+
+      const deltaEl = document.getElementById('kpi-notional-delta');
+      const sign = netDelta > 0 ? '+' : netDelta < 0 ? '-' : '';
+      deltaEl.textContent = `${sign}$${Math.abs(netDelta).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
+      deltaEl.className = 'mt-1 font-serif text-3xl font-medium tabular-nums ' + (Math.abs(netDelta) < 0.01 ? 'text-[#276749]' : 'text-[#B83B2E]');
+    }
+
+    function renderReconTable() {
+      const tbody = document.getElementById('recon-table-body');
+      const q = document.getElementById('table-search').value.trim().toLowerCase();
+
+      const filtered = lastReconRows.filter(r => {
+        if (tableFilter === 'BREAKS' && r.status !== 'BREAK') return false;
+        if (tableFilter === 'MATCHED' && r.status !== 'MATCHED') return false;
+        if (tableFilter === 'WITHIN_TOL' && r.status !== 'WITHIN_TOL') return false;
+        if (q && !r.key.toLowerCase().includes(q) && !r.symbol.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="12" class="py-12 text-center text-[#6B6862] text-xs">No reconciliation records match this filter. Paste FIX &amp; File data or click "Load Sample Data".</td></tr>`;
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(r => {
+        const isSel = r.key === selectedReconKey;
+        const qtyDiffCls = Math.abs(r.qtyDiff) > 0 ? 'text-[#B83B2E] font-semibold' : 'text-[#8C8880]';
+        const bpsDiffCls = Math.abs(r.pxDiffBps) > 0.001 ? 'text-[#9C5B13] font-semibold' : 'text-[#8C8880]';
+        const notDiffCls = Math.abs(r.notionalDiff) > 0.01 ? 'text-[#B83B2E] font-semibold' : 'text-[#8C8880]';
+
+        let badge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#EDF7F2] text-[#276749] border border-[#C6E6D5]">Matched</span>';
+        if (r.status === 'BREAK') {
+          badge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FDF2F0] text-[#B83B2E] border border-[#F2CCC7]">Break</span>';
+        } else if (r.status === 'WITHIN_TOL') {
+          badge = '<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-[#FCF6EB] text-[#9C5B13] border border-[#EED8B4]">Within Tol</span>';
+        }
+
+        return `
+          <tr onclick="openDrilldown('${r.key.replace(/'/g, "\\'")}')" class="cursor-pointer transition ${isSel ? 'bg-[#FDF3EF]' : 'hover:bg-[#FAF9F6]'}">
+            <td class="py-3 px-4 font-medium text-[#1F1E1D]">${r.key}</td>
+            <td class="py-3 px-2.5 font-mono text-[11px] text-[#6B6862]">${r.secType} <span class="text-[#9C5B13]">(${r.multiplier}x)</span></td>
+            <td class="py-3 px-2.5 text-right font-mono text-[#1F1E1D]">${fmtNum(r.fixQty)}</td>
+            <td class="py-3 px-2.5 text-right font-mono text-[#1F1E1D]">${fmtNum(r.fileQty)}</td>
+            <td class="py-3 px-2.5 text-right font-mono ${qtyDiffCls}">${r.qtyDiff > 0 ? '+' : ''}${fmtNum(r.qtyDiff)}</td>
+            <td class="py-3 px-2.5 text-right font-mono text-[#6B6862]">${fmtNum(r.fixAvgPx, 2)}</td>
+            <td class="py-3 px-2.5 text-right font-mono text-[#6B6862]">${fmtNum(r.fileAvgPx, 2)}</td>
+            <td class="py-3 px-2.5 text-right font-mono ${bpsDiffCls}">${r.pxDiffBps > 0 ? '+' : ''}${r.pxDiffBps.toFixed(1)}</td>
+            <td class="py-3 px-2.5 text-right font-mono text-[#1F1E1D]">${fmtMoney(r.fixNotional)}</td>
+            <td class="py-3 px-2.5 text-right font-mono text-[#1F1E1D]">${fmtMoney(r.fileNotional)}</td>
+            <td class="py-3 px-2.5 text-right font-mono ${notDiffCls}">${r.notionalDiff > 0 ? '+' : ''}${fmtMoney(r.notionalDiff)}</td>
+            <td class="py-3 px-4 text-right">${badge}</td>
+          </tr>`;
+      }).join('');
+    }
+
+    // =========================================================================
+    // SLIDE-OVER DRILL-DOWN INSPECTOR
+    // =========================================================================
+    function openDrilldown(key) {
+      selectedReconKey = key;
+      const row = lastReconRows.find(r => r.key === key);
+      if (!row) return;
+      renderReconTable();
+      renderDrilldown(row);
+      document.getElementById('drawer-backdrop').classList.remove('hidden');
+      document.getElementById('drilldown-drawer').classList.remove('translate-x-full');
+    }
+
+    function closeDrilldown() {
+      selectedReconKey = null;
+      document.getElementById('drawer-backdrop').classList.add('hidden');
+      document.getElementById('drilldown-drawer').classList.add('translate-x-full');
+      renderReconTable();
+    }
+
+    function renderDrilldown(row) {
+      document.getElementById('dd-title').textContent = row.key;
+      document.getElementById('dd-subtitle').textContent = `Mode: ${reconMode.replace(/_/g, ' ')} · Asset: ${row.secType} · Multiplier: ${row.multiplier}x`;
+
+      const badge = document.getElementById('dd-status-badge');
+      const diagBox = document.getElementById('dd-diagnosis-box');
+      const diagLabel = document.getElementById('dd-diagnosis-label');
+      const diagText = document.getElementById('dd-diagnosis-text');
+
+      if (row.status === 'MATCHED') {
+        badge.textContent = 'Matched';
+        badge.className = 'text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#EDF7F2] text-[#276749] border border-[#C6E6D5]';
+        diagBox.className = 'rounded-xl p-4 border bg-[#EDF7F2] border-[#C6E6D5] text-[#276749]';
+        diagLabel.textContent = 'Reconciled Cleanly';
+      } else if (row.status === 'WITHIN_TOL') {
+        badge.textContent = 'Within Tolerance';
+        badge.className = 'text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#FCF6EB] text-[#9C5B13] border border-[#EED8B4]';
+        diagBox.className = 'rounded-xl p-4 border bg-[#FCF6EB] border-[#EED8B4] text-[#9C5B13]';
+        diagLabel.textContent = 'Tolerance Notice';
+      } else {
+        badge.textContent = 'Break';
+        badge.className = 'text-[11px] font-medium px-2.5 py-0.5 rounded-full bg-[#FDF2F0] text-[#B83B2E] border border-[#F2CCC7]';
+        diagBox.className = 'rounded-xl p-4 border bg-[#FDF2F0] border-[#F2CCC7] text-[#B83B2E]';
+        diagLabel.textContent = 'Break Diagnosis';
+      }
+      diagText.textContent = row.diagnosis;
+
+      // Symbology Lineage Banner
+      const symBox = document.getElementById('dd-symbology-box');
+      const symList = document.getElementById('dd-symbology-list');
+      const lineageItems = [];
+      const seenLineage = new Set();
+
+      row.fixMsgs.forEach(m => {
+        if (m.resolvedViaSecMaster && m.secMasterMatch) {
+          const txt = `FIX 48=${m.rawIdentifier} → ${m.symbol} (${m.secMasterMatch.name})`;
+          if (!seenLineage.has(txt)) { seenLineage.add(txt); lineageItems.push(`<div class="text-[#276749]">✓ ${txt}</div>`); }
+        } else if (m.unmappedIsin) {
+          const txt = `FIX Unmapped ISIN: ${m.unmappedIsin} — add to Security Master to reconcile`;
+          if (!seenLineage.has(txt)) { seenLineage.add(txt); lineageItems.push(`<div class="text-[#9C5B13]">⚠ ${txt}</div>`); }
+        }
+      });
+      row.fileRows.forEach(r => {
+        if (r.resolvedViaSecMaster && r.secMasterMatch) {
+          const txt = `File ${r.rawIdentifier} → ${r.symbol} (${r.secMasterMatch.name})`;
+          if (!seenLineage.has(txt)) { seenLineage.add(txt); lineageItems.push(`<div class="text-[#276749]">✓ ${txt}</div>`); }
+        } else if (r.unmappedIsin) {
+          const txt = `File Unmapped ISIN: ${r.unmappedIsin} — add to Security Master to reconcile`;
+          if (!seenLineage.has(txt)) { seenLineage.add(txt); lineageItems.push(`<div class="text-[#9C5B13]">⚠ ${txt}</div>`); }
+        }
+      });
+
+      if (lineageItems.length > 0) {
+        symBox.classList.remove('hidden');
+        symList.innerHTML = lineageItems.join('');
+      } else {
+        symBox.classList.add('hidden');
+      }
+
+      // Side-by-Side Comparison Table
+      document.getElementById('dd-compare-body').innerHTML = `
+        <tr>
+          <td class="py-2.5 px-4 font-sans text-[#6B6862]">Quantity</td>
+          <td class="py-2.5 px-3 text-right text-[#1F1E1D]">${fmtNum(row.fixQty)}</td>
+          <td class="py-2.5 px-3 text-right text-[#1F1E1D]">${fmtNum(row.fileQty)}</td>
+          <td class="py-2.5 px-4 text-right ${Math.abs(row.qtyDiff) > 0 ? 'text-[#B83B2E] font-semibold' : 'text-[#276749]'}">${row.qtyDiff > 0 ? '+' : ''}${fmtNum(row.qtyDiff)}</td>
+        </tr>
+        <tr>
+          <td class="py-2.5 px-4 font-sans text-[#6B6862]">Avg Price</td>
+          <td class="py-2.5 px-3 text-right text-[#1F1E1D]">${fmtNum(row.fixAvgPx, 4)}</td>
+          <td class="py-2.5 px-3 text-right text-[#1F1E1D]">${fmtNum(row.fileAvgPx, 4)}</td>
+          <td class="py-2.5 px-4 text-right ${Math.abs(row.pxDiffBps) > 0.001 ? 'text-[#9C5B13] font-semibold' : 'text-[#276749]'}">${row.pxDiffBps > 0 ? '+' : ''}${row.pxDiffBps.toFixed(2)} bps</td>
+        </tr>
+        <tr>
+          <td class="py-2.5 px-4 font-sans text-[#6B6862]">Contract Multiplier</td>
+          <td class="py-2.5 px-3 text-right text-[#1F1E1D]">${row.multiplier}x</td>
+          <td class="py-2.5 px-3 text-right text-[#1F1E1D]">${row.multiplier}x</td>
+          <td class="py-2.5 px-4 text-right text-[#6B6862]">—</td>
+        </tr>
+        <tr class="bg-[#FAF9F6]">
+          <td class="py-2.5 px-4 font-sans font-medium text-[#1F1E1D]">Notional Value</td>
+          <td class="py-2.5 px-3 text-right font-semibold text-[#1F1E1D]">${fmtMoney(row.fixNotional)}</td>
+          <td class="py-2.5 px-3 text-right font-semibold text-[#1F1E1D]">${fmtMoney(row.fileNotional)}</td>
+          <td class="py-2.5 px-4 text-right font-semibold ${Math.abs(row.notionalDiff) > 0.01 ? 'text-[#B83B2E]' : 'text-[#276749]'}">${row.notionalDiff > 0 ? '+' : ''}${fmtMoney(row.notionalDiff)}</td>
+        </tr>
+      `;
+
+      // Constituent FIX Messages
+      document.getElementById('dd-fix-count').textContent = `${row.fixMsgs.length} message${row.fixMsgs.length !== 1 ? 's' : ''}`;
+      const fixList = document.getElementById('dd-fix-list');
+      if (row.fixMsgs.length === 0) {
+        fixList.innerHTML = '<div class="p-3.5 rounded-xl bg-white border border-[#E5E2DC] text-xs text-[#6B6862]">No FIX messages found for this key.</div>';
+      } else {
+        fixList.innerHTML = row.fixMsgs.map(m => {
+          const struck = m.isBust || m.bustedByRef;
+          const badgeHtml = m.isBust
+            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#FDF2F0] text-[#B83B2E] border border-[#F2CCC7]">Bust / Cancel</span>'
+            : m.bustedByRef
+            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#FDF2F0] text-[#B83B2E] border border-[#F2CCC7]">Busted Fill</span>'
+            : m.isCancel
+            ? '<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#FCF6EB] text-[#9C5B13] border border-[#EED8B4]">Unsolicited Cancel</span>'
+            : '<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-[#EDF7F2] text-[#276749] border border-[#C6E6D5]">Active Fill</span>';
+
+          const headerSummary = m.isCancel
+            ? `${m.execId} · CANCELED (CumQty ${fmtNum(m.cumQty)}) — ${m.cancelReason}`
+            : `${m.execId} · ${m.side} ${fmtNum(m.qty)} @ ${fmtNum(m.px, 2)}`;
+
+          const tagsHtml = m.tagOrder.map(({ k, v }) => {
+            const name = FIX_TAG_NAMES[k] ? `(${FIX_TAG_NAMES[k]})` : '';
+            return `<span class="inline-block mr-2.5"><span class="fix-tag">${k}</span><span class="fix-name">${name}</span><span class="fix-eq">=</span><span class="fix-val">${v}</span></span>`;
+          }).join('');
+
+          const cardBorder = struck
+            ? 'border-[#F2CCC7] bg-[#FDF2F0]/40'
+            : m.isCancel
+            ? 'border-[#EED8B4] bg-[#FCF6EB]/40'
+            : 'border-[#E5E2DC]';
+
+          return `
+            <div class="p-3.5 rounded-xl bg-white border ${cardBorder}">
+              <div class="flex items-center justify-between gap-2 mb-2">
+                <span class="text-xs font-mono text-[#1F1E1D] ${struck ? 'line-through text-[#8C8880]' : ''}">${headerSummary}</span>
+                ${badgeHtml}
+              </div>
+              <div class="p-2.5 rounded-lg bg-[#F3F1EC] text-[11px] font-mono leading-relaxed break-all ${struck ? 'line-through opacity-75' : ''}">${tagsHtml}</div>
+            </div>`;
+        }).join('');
+      }
+
+      // Constituent Delimited File Rows
+      document.getElementById('dd-file-count').textContent = `${row.fileRows.length} row${row.fileRows.length !== 1 ? 's' : ''}`;
+      const fileList = document.getElementById('dd-file-list');
+      if (row.fileRows.length === 0) {
+        fileList.innerHTML = '<div class="p-3.5 rounded-xl bg-white border border-[#E5E2DC] text-xs text-[#6B6862]">No delimited file rows found for this key.</div>';
+      } else {
+        fileList.innerHTML = row.fileRows.map(r => `
+          <div class="p-3.5 rounded-xl bg-white border border-[#E5E2DC]">
+            <div class="flex items-center justify-between text-xs font-mono text-[#1F1E1D] mb-2">
+              <span>Row #${r.rowNum} · ${r.side} ${fmtNum(r.qty)} @ ${fmtNum(r.px, 2)} (${r.multiplier}x)</span>
+              <span class="text-[#6B6862]">Acct: ${r.account}</span>
+            </div>
+            <div class="p-2.5 rounded-lg bg-[#F3F1EC] text-[11px] font-mono text-[#4A4742] break-all">${r.rawLine}</div>
+          </div>`).join('');
+      }
+    }
+
+    function copyIncidentNote() {
+      const row = lastReconRows.find(r => r.key === selectedReconKey);
+      if (!row) return;
+      const note = [
+        `[RECON TRIAGE] ${row.key} — Status: ${row.status}`,
+        `Mode: ${reconMode} | Asset: ${row.secType} (${row.multiplier}x)`,
+        `FIX: Qty ${fmtNum(row.fixQty)} @ ${fmtNum(row.fixAvgPx, 4)} (Notional: ${fmtMoney(row.fixNotional)})`,
+        `File: Qty ${fmtNum(row.fileQty)} @ ${fmtNum(row.fileAvgPx, 4)} (Notional: ${fmtMoney(row.fileNotional)})`,
+        `Delta: Qty ${row.qtyDiff > 0 ? '+' : ''}${fmtNum(row.qtyDiff)} | Px ${row.pxDiffBps.toFixed(2)} bps | Notional ${row.notionalDiff > 0 ? '+' : ''}${fmtMoney(row.notionalDiff)}`,
+        `Diagnosis: ${row.diagnosis}`
+      ].join('\n');
+
+      const ta = document.createElement('textarea');
+      ta.value = note;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('Incident triage note copied to clipboard.', 'success');
+      } catch (e) {
+        showToast('Could not copy to clipboard.', 'error');
+      }
+      document.body.removeChild(ta);
+    }
+
+    // =========================================================================
+    // PRE-LOADED SAMPLE DATASETS (HKEX ISIN DEFAULT + MULTI-ASSET)
+    // =========================================================================
+    function loadHkexIsinSample() {
+      const hkexFix = [
+        // 1. Clean Match: HSBC Holdings (0005.HK) via ISIN GB0005405286
+        '8=FIX.4.2|35=8|11=HK-101|37=EX-901|17=EXEC-HK101A|20=0|150=2|22=4|48=GB0005405286|55=GB0005405286|15=HKD|1=APAC_EQ_01|54=1|32=4000|31=72.50|167=CS',
+        // 2. Clean Match: AIA Group (1299.HK) via ISIN HK0000069689
+        '8=FIX.4.2|35=8|11=HK-102|37=EX-902|17=EXEC-HK102A|20=0|150=2|22=4|48=HK0000069689|55=HK0000069689|15=HKD|1=APAC_EQ_01|54=2|32=3000|31=58.40|167=CS',
+        // 3. Dropped Partial Fill: Tencent (0700.HK) — FIX 3,500 + 1,500 = 5,000, File only 3,500
+        '8=FIX.4.4|35=8|11=HK-201|37=EX-903|17=EXEC-HK201A|20=0|150=1|22=4|48=KYG875721634|55=KYG875721634|15=HKD|1=APAC_EQ_01|54=1|32=3500|31=412.00|167=CS',
+        '8=FIX.4.4|35=8|11=HK-201|37=EX-903|17=EXEC-HK201B|20=0|150=2|22=4|48=KYG875721634|55=KYG875721634|15=HKD|1=APAC_EQ_01|54=1|32=1500|31=412.00|167=CS',
+        // 4. Unremoved Trade Bust: Alibaba-W (9988.HK) — 2,000 fill + 2,000 bust -> Net 0 in FIX, File still 2,000
+        '8=FIX.4.4|35=8|11=HK-301|37=EX-904|17=EXEC-HK301A|20=0|150=2|22=4|48=KYG017191142|55=KYG017191142|15=HKD|1=APAC_EQ_02|54=1|32=2000|31=94.50|167=CS',
+        '8=FIX.4.4|35=8|11=HK-301|37=EX-904|17=EXEC-HK301B|19=EXEC-HK301A|20=1|150=H|22=4|48=KYG017191142|55=KYG017191142|15=HKD|1=APAC_EQ_02|54=1|32=2000|31=94.50|167=CS',
+        // 5. Price / Notional Variance: HKEX (0388.HK) — 308.00 vs 308.50 HKD
+        '8=FIX.4.2|35=8|11=HK-401|37=EX-905|17=EXEC-HK401A|20=0|150=2|22=4|48=HK0388045442|55=HK0388045442|15=HKD|1=APAC_EQ_01|54=1|32=1000|31=308.00|167=CS',
+        // 6. Account Booking Mismatch: BYD (1211.HK) — APAC_EQ_01 in FIX vs APAC_EQ_02 in File
+        '8=FIX.4.4|35=8|11=HK-501|37=EX-906|17=EXEC-HK501A|20=0|150=F|22=4|48=CNE100000296|55=CNE100000296|15=HKD|1=APAC_EQ_01|54=1|32=1500|31=268.00|167=CS',
+        // 7. Unbooked Order: Meituan-W (3690.HK) — Present in FIX, missing in Broker file
+        '8=FIX.4.4|35=8|11=HK-601|37=EX-907|17=EXEC-HK601A|20=0|150=F|22=4|48=KYG596691041|55=KYG596691041|15=HKD|1=APAC_EQ_02|54=2|32=2500|31=172.40|167=CS'
+      ].join('\n');
+
+      const hkexFile = [
+        'OrderID,ExecID,Symbol,Account,Side,Qty,AvgPx,AssetClass',
+        'HK-101,EXEC-HK101A,0005.HK,APAC_EQ_01,BUY,4000,72.50,EQ',
+        'HK-102,EXEC-HK102A,1299.HK,APAC_EQ_01,SELL,3000,58.40,EQ',
+        'HK-201,EXEC-HK201A,0700.HK,APAC_EQ_01,B,3500,412.00,EQ',
+        'HK-301,EXEC-HK301A,9988.HK,APAC_EQ_02,BUY,2000,94.50,EQ',
+        'HK-401,EXEC-HK401A,0388.HK,APAC_EQ_01,BUY,1000,308.50,EQ',
+        'HK-501,EXEC-HK501A,1211.HK,APAC_EQ_02,B,1500,268.00,EQ'
+      ].join('\n');
+
+      document.getElementById('fix-input').value = hkexFix;
+      document.getElementById('file-input').value = hkexFile;
+      fileHeaders = [];
+      onFileTextChange();
+      showToast('Loaded HKEX ISIN Sample (FIX Tag 48 ISINs vs Broker HK Tickers).', 'info');
+    }
+
+    function loadSampleData() {
+      const sampleFix = [
+        // Clean Match 1: GOOGL (Equity, 1x)
+        '8=FIX.4.2|35=8|11=ORD-101|37=EX-101|17=EXEC-101A|20=0|150=2|55=GOOGL|1=ACC_ALPHA|54=1|32=800|31=174.50|167=CS|231=1',
+        // Clean Match 2: JPM (Equity, 1x)
+        '8=FIX.4.2|35=8|11=ORD-102|37=EX-102|17=EXEC-102A|20=0|150=2|55=JPM|1=ACC_BETA|54=2|32=1200|31=242.10|167=CS|231=1',
+        // Scenario 1: Dropped Partial Fill — MSFT (600 + 400 = 1,000 in FIX, only 600 in File)
+        '8=FIX.4.4|35=8|11=ORD-201|37=EX-201|17=EXEC-201A|20=0|150=1|55=MSFT|1=ACC_ALPHA|54=1|32=600|31=426.00|167=CS|231=1',
+        '8=FIX.4.4|35=8|11=ORD-201|37=EX-201|17=EXEC-201B|20=0|150=2|55=MSFT|1=ACC_ALPHA|54=1|32=400|31=426.00|167=CS|231=1',
+        // Scenario 2: Unremoved Trade Bust — NVDA (500 fill + 500 bust in FIX -> net 0, File still shows 500)
+        '8=FIX.4.2|35=8|11=ORD-301|37=EX-301|17=EXEC-301A|20=0|150=2|55=NVDA|1=ACC_BETA|54=1|32=500|31=138.20|167=CS|231=1',
+        '8=FIX.4.2|35=8|11=ORD-301|37=EX-301|17=EXEC-301B|19=EXEC-301A|20=1|150=H|55=NVDA|1=ACC_BETA|54=1|32=500|31=138.20|167=CS|231=1',
+        // Scenario 3: Futures Multiplier Price/Notional Variance — ESZ6 (50x, 5982.50 vs 5983.25)
+        '8=FIX.4.4|35=8|11=ORD-401|37=EX-401|17=EXEC-401A|20=0|150=F|55=ESZ6|1=ACC_MACRO|54=1|32=10|31=5982.50|167=FUT|231=50',
+        // Scenario 4: Options Account Booking Mismatch — AAPL 230C (100x, ACC_ALPHA in FIX vs ACC_BETA in File)
+        '8=FIX.4.4|35=8|11=ORD-501|37=EX-501|17=EXEC-501A|20=0|150=F|55=AAPL 230C|1=ACC_ALPHA|54=1|32=20|31=4.50|167=OPT|231=100',
+        // Scenario 5: Unbooked Order — TSLA (250 shares in FIX, missing from File)
+        '8=FIX.4.2|35=8|11=ORD-601|37=EX-601|17=EXEC-601A|20=0|150=2|55=TSLA|1=ACC_ALPHA|54=2|32=250|31=348.00|167=CS|231=1'
+      ].join('\n');
+
+      const sampleFile = [
+        'OrderID,ExecID,Symbol,Account,Side,Qty,AvgPx,Multiplier,AssetClass',
+        'ORD-101,EXEC-101A,GOOGL,ACC_ALPHA,BUY,800,174.50,1,CS',
+        'ORD-102,EXEC-102A,JPM,ACC_BETA,SELL,1200,242.10,1,CS',
+        'ORD-201,EXEC-201A,MSFT,ACC_ALPHA,B,600,426.00,1,CS',
+        'ORD-301,EXEC-301A,NVDA,ACC_BETA,BUY,500,138.20,1,CS',
+        'ORD-401,EXEC-401A,ESZ6,ACC_MACRO,BUY,10,5983.25,50,FUT',
+        'ORD-501,EXEC-501A,AAPL 230C,ACC_BETA,B,20,4.50,100,OPT'
+      ].join('\n');
+
+      document.getElementById('fix-input').value = sampleFix;
+      document.getElementById('file-input').value = sampleFile;
+      fileHeaders = [];
+      onFileTextChange();
+      showToast('Loaded multi-asset sample dataset (5 interview scenarios).', 'info');
+    }
+
+    function loadBustAndCancelTest() {
+      const testFix = [
+        // 1. Clean Full Bust: Tencent (0700.HK) — 2,000 filled then busted via 20=1/150=H; File cleanly omitted -> MATCHED (Net 0)
+        '8=FIX.4.4|35=8|11=BC-101|37=EX-101|17=EXEC-BC101A|20=0|150=2|39=2|22=4|48=KYG875721634|55=KYG875721634|15=HKD|1=APAC_EQ_01|54=1|32=2000|31=415.00|14=2000|167=CS',
+        '8=FIX.4.4|35=8|11=BC-101|37=EX-101|17=EXEC-BC101B|19=EXEC-BC101A|20=1|150=H|39=0|22=4|48=KYG875721634|55=KYG875721634|15=HKD|1=APAC_EQ_01|54=1|32=2000|31=415.00|14=0|58=Exchange Trade Bust|167=CS',
+        // 2. Unremoved Bust Break: Alibaba (9988.HK) — 3,000 filled then busted; File still books 3,000 -> BREAK
+        '8=FIX.4.4|35=8|11=BC-201|37=EX-201|17=EXEC-BC201A|20=0|150=2|39=2|22=4|48=KYG017191142|55=KYG017191142|15=HKD|1=APAC_EQ_02|54=1|32=3000|31=95.20|14=3000|167=CS',
+        '8=FIX.4.4|35=8|11=BC-201|37=EX-201|17=EXEC-BC201B|19=EXEC-BC201A|20=1|150=H|39=0|22=4|48=KYG017191142|55=KYG017191142|15=HKD|1=APAC_EQ_02|54=1|32=3000|31=95.20|14=0|58=Counterparty Bust|167=CS',
+        // 3. Partial Bust (Clean): HSBC (0005.HK) — 2,500 + 1,500 fills, only 1,500 busted -> Net 2,500; File books 2,500 -> MATCHED
+        '8=FIX.4.2|35=8|11=BC-301|37=EX-301|17=EXEC-BC301A|20=0|150=1|39=1|22=4|48=GB0005405286|55=GB0005405286|15=HKD|1=APAC_EQ_01|54=1|32=2500|31=72.80|14=2500|167=CS',
+        '8=FIX.4.2|35=8|11=BC-301|37=EX-301|17=EXEC-BC301B|20=0|150=2|39=2|22=4|48=GB0005405286|55=GB0005405286|15=HKD|1=APAC_EQ_01|54=1|32=1500|31=72.90|14=4000|167=CS',
+        '8=FIX.4.2|35=8|11=BC-301|37=EX-301|17=EXEC-BC301C|19=EXEC-BC301B|20=1|150=H|39=1|22=4|48=GB0005405286|55=GB0005405286|15=HKD|1=APAC_EQ_01|54=1|32=1500|31=72.90|14=2500|58=Partial Fill Bust|167=CS',
+        // 4. Unsolicited Cancel after Partial Fill (Clean): AIA (1299.HK) — 3,000 filled then 150=4 unsolicited cancel; File books 3,000 -> MATCHED
+        '8=FIX.4.4|35=8|11=BC-401|37=EX-401|17=EXEC-BC401A|20=0|150=1|39=1|22=4|48=HK0000069689|55=HK0000069689|15=HKD|1=APAC_EQ_01|54=2|32=3000|31=58.40|14=3000|151=2000|167=CS',
+        '8=FIX.4.4|35=8|11=BC-401|37=EX-401|17=EXEC-BC401B|20=0|150=4|39=4|22=4|48=HK0000069689|55=HK0000069689|15=HKD|1=APAC_EQ_01|54=2|32=0|31=0|14=3000|151=0|378=8|58=Unsolicited Cancel: Exchange STP|167=CS',
+        // 5. Unsolicited Cancel Qty Mismatch: Meituan (3690.HK) — 1,200 partial fill then unsolicited cancel; File erroneously booked full 2,000 -> BREAK
+        '8=FIX.4.4|35=8|11=BC-501|37=EX-501|17=EXEC-BC501A|20=0|150=1|39=1|22=4|48=KYG596691041|55=KYG596691041|15=HKD|1=APAC_EQ_02|54=1|32=1200|31=172.00|14=1200|151=800|167=CS',
+        '8=FIX.4.4|35=8|11=BC-501|37=EX-501|17=EXEC-BC501B|20=0|150=4|39=4|22=4|48=KYG596691041|55=KYG596691041|15=HKD|1=APAC_EQ_02|54=1|32=0|31=0|14=1200|151=0|378=4|58=Unsolicited Cancel: Broker Risk Limit|167=CS',
+        // 6. Pure Unsolicited Cancel Erroneously Booked: HKEX (0388.HK) — 0 filled, canceled by venue; File still booked 500 -> BREAK
+        '8=FIX.4.4|35=8|11=BC-601|37=EX-601|17=EXEC-BC601A|20=0|150=4|39=4|22=4|48=HK0388045442|55=HK0388045442|15=HKD|1=APAC_EQ_01|54=1|32=0|31=0|14=0|151=0|378=8|58=Unsolicited Cancel: Market Close|167=CS'
+      ].join('\n');
+
+      const testFile = [
+        'OrderID,ExecID,Symbol,Account,Side,Qty,AvgPx,AssetClass',
+        'BC-201,EXEC-BC201A,9988.HK,APAC_EQ_02,BUY,3000,95.20,EQ',
+        'BC-301,EXEC-BC301A,0005.HK,APAC_EQ_01,BUY,2500,72.80,EQ',
+        'BC-401,EXEC-BC401A,1299.HK,APAC_EQ_01,SELL,3000,58.40,EQ',
+        'BC-501,EXEC-BC501A,3690.HK,APAC_EQ_02,BUY,2000,172.00,EQ',
+        'BC-601,EXEC-BC601A,0388.HK,APAC_EQ_01,BUY,500,308.00,EQ'
+      ].join('\n');
+
+      document.getElementById('fix-input').value = testFix;
+      document.getElementById('file-input').value = testFile;
+      fileHeaders = [];
+      onFileTextChange();
+      showToast('Loaded 6 Bust & Unsolicited Cancel test scenarios.', 'info');
+    }
+
+    function setReconMode(mode) {
+      reconMode = mode;
+      document.querySelectorAll('.mode-pill').forEach(btn => {
+        const active = btn.dataset.mode === mode;
+        btn.className = `mode-pill px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+          active
+            ? 'bg-[#D97757] text-white shadow-sm'
+            : 'bg-[#F3F1EC] text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EAE6DE]'
+        }`;
+      });
+      closeDrilldown();
+      runReconciliation();
+    }
+
+    function setTableFilter(filter) {
+      tableFilter = filter;
+      document.querySelectorAll('.filter-pill').forEach(btn => {
+        const active = btn.dataset.filter === filter;
+        btn.className = `filter-pill px-3 py-1 rounded-full text-xs font-medium transition cursor-pointer ${
+          active
+            ? 'bg-[#1F1E1D] text-white'
+            : 'text-[#6B6862] hover:text-[#1F1E1D] hover:bg-[#EFECE6]'
+        }`;
+      });
+      renderReconTable();
+    }
+
+    function toggleInputPanel() {
+      inputsCollapsed = !inputsCollapsed;
+      document.getElementById('dual-input-panel').classList.toggle('hidden', inputsCollapsed);
+      document.getElementById('toggle-inputs-label').textContent = inputsCollapsed ? 'Show Inputs' : 'Hide Inputs';
+      document.getElementById('toggle-inputs-icon').classList.toggle('rotate-180', inputsCollapsed);
+    }
+
+    function clearAllInputs() {
+      document.getElementById('fix-input').value = '';
+      document.getElementById('file-input').value = '';
+      fileHeaders = [];
+      colMapping = {};
+      closeDrilldown();
+      onFileTextChange();
+      showToast('Cleared FIX and delimited file inputs.', 'info');
+    }
+
+    function exportBreaksCsv() {
+      const breaks = lastReconRows.filter(r => r.status === 'BREAK');
+      if (breaks.length === 0) {
+        showToast('No open breaks to export.', 'info');
+        return;
+      }
+      const header = ['ReconKey', 'Mode', 'AssetClass', 'Multiplier', 'FixQty', 'FileQty', 'QtyDiff', 'FixAvgPx', 'FileAvgPx', 'PxDiffBps', 'FixNotional', 'FileNotional', 'NotionalDiff', 'Status', 'Diagnosis'];
+      const lines = [header.join(',')].concat(breaks.map(r => [
+        `"${r.key}"`, reconMode, r.secType, r.multiplier,
+        r.fixQty, r.fileQty, r.qtyDiff,
+        r.fixAvgPx.toFixed(4), r.fileAvgPx.toFixed(4), r.pxDiffBps.toFixed(2),
+        r.fixNotional.toFixed(2), r.fileNotional.toFixed(2), r.notionalDiff.toFixed(2),
+        r.status, `"${r.diagnosis.replace(/"/g, '""')}"`
+      ].join(',')));
+
+      const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `recon_breaks_${reconMode.toLowerCase()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast(`Exported ${breaks.length} break${breaks.length !== 1 ? 's' : ''} to CSV.`, 'success');
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      const styles = {
+        success: 'bg-[#EDF7F2] text-[#276749] border-[#C6E6D5]',
+        error: 'bg-[#FDF2F0] text-[#B83B2E] border-[#F2CCC7]',
+        info: 'bg-white text-[#1F1E1D] border-[#DDD9D0]'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-medium transition-opacity duration-300 ${styles[type] || styles.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 3000);
+    }
+
+    function updateLiveClock() {
+      const el = document.getElementById('live-clock');
+      if (!el) return;
+      const now = new Date();
+      el.textContent = now.toLocaleTimeString('en-GB', { hour12: false, timeZone: 'Asia/Hong_Kong' }) + ' HKT';
+    }
+
+    // =========================================================================
+    // INITIALIZE
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      updateLiveClock();
+      setInterval(updateLiveClock, 1000);
+      loadSecMaster();
+      setReconMode('ACCT_SYMBOL_NET');
+      setTableFilter('ALL');
+      loadBustAndCancelTest();
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeDrilldown();
+        closeBulkModal();
+      }
+    });
+  </script>
+</body>
+</html>
