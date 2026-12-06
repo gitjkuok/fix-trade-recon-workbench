@@ -1,5 +1,3 @@
-# fix-trade-recon-workbench
-a suite tool that helps you reconcile your trades
 # FIX Trade Recon Workbench
 
 A lightweight, client-side operations suite for front-to-back trading engineering and post-trade support. Built as zero-dependency, single-file HTML applications that run entirely in the browser—no backend setup, no build pipeline, and no external data transmission.
