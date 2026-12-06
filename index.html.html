@@ -1,0 +1,1152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FIX Trade Recon Workbench — Trading Operations Suite</title>
+  <meta name="description" content="A lightweight, client-side workbench for post-trade engineering and operations—reconcile FIX execution flows and model cascading throughput bottlenecks directly in the browser." />
+
+  <!-- Editorial Typography: Newsreader (Serif), Inter (Sans), JetBrains Mono (Technical) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;0,6..72,600;1,6..72,400&display=swap" rel="stylesheet" />
+
+  <style>
+    /* =========================================================================
+       CLAUDE / ANTHROPIC EDITORIAL DESIGN SYSTEM
+       ========================================================================= */
+    :root {
+      --bg-page: #FAF8F5;
+      --bg-surface: #FFFFFF;
+      --bg-recessed: #F2EFE9;
+      --bg-hover: #F7F4EE;
+      --border-stone: #E6E1D6;
+      --border-strong: #D5CEC0;
+
+      --text-primary: #1F1E1D;
+      --text-secondary: #5E5A53;
+      --text-muted: #8A8379;
+
+      --accent: #D97757;
+      --accent-hover: #C46545;
+      --accent-soft: #FDF1EC;
+      --accent-border: #F2C9BA;
+
+      --sage: #4A7C59;
+      --sage-soft: #EEF5F0;
+      --sage-border: #C9DFD0;
+
+      --ochre: #B87D2F;
+      --ochre-soft: #FBF4E8;
+      --ochre-border: #EBD4B0;
+
+      --crimson: #B94A3E;
+      --crimson-soft: #FCEFED;
+      --crimson-border: #ECC5C1;
+
+      --shadow-subtle: 0 1px 2px rgba(31, 30, 29, 0.03);
+      --shadow-hover: 0 10px 28px rgba(31, 30, 29, 0.06), 0 2px 6px rgba(31, 30, 29, 0.03);
+
+      --radius-card: 16px;
+      --radius-inner: 12px;
+      --radius-btn: 10px;
+      --radius-pill: 9999px;
+
+      --font-serif: 'Newsreader', Georgia, serif;
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-page);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 15px;
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+    }
+
+    a {
+      color: inherit;
+      text-decoration: none;
+    }
+
+    .mono {
+      font-family: var(--font-mono);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .serif {
+      font-family: var(--font-serif);
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 0 24px;
+    }
+
+    /* =========================================================================
+       1. TOP NAVIGATION BAR
+       ========================================================================= */
+    .site-nav {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      background: rgba(250, 248, 245, 0.88);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border-stone);
+    }
+
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 68px;
+      gap: 16px;
+    }
+
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .brand-name {
+      font-family: var(--font-serif);
+      font-size: 18px;
+      font-weight: 500;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+    }
+
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .nav-item {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: color 0.15s ease;
+    }
+
+    .nav-item:hover {
+      color: var(--text-primary);
+    }
+
+    .nav-github {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 7px 14px;
+      border-radius: var(--radius-btn);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-stone);
+      font-size: 13.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-github:hover {
+      background: var(--bg-recessed);
+      border-color: var(--border-strong);
+    }
+
+    /* =========================================================================
+       2. HERO SECTION
+       ========================================================================= */
+    .hero {
+      padding: 84px 0 64px;
+      text-align: center;
+    }
+
+    .eyebrow-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: var(--bg-recessed);
+      border: 1px solid var(--border-stone);
+      border-radius: var(--radius-pill);
+      padding: 6px 14px;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 500;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      margin-bottom: 24px;
+    }
+
+    .eyebrow-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .hero-title {
+      font-family: var(--font-serif);
+      font-size: clamp(36px, 5.2vw, 56px);
+      font-weight: 500;
+      line-height: 1.08;
+      letter-spacing: -0.025em;
+      color: var(--text-primary);
+      max-width: 780px;
+      margin: 0 auto 22px;
+    }
+
+    .hero-subtitle {
+      font-size: 17px;
+      line-height: 1.65;
+      color: var(--text-secondary);
+      max-width: 640px;
+      margin: 0 auto 36px;
+    }
+
+    .hero-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+    }
+
+    .btn-primary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: var(--radius-btn);
+      background: var(--accent);
+      border: 1px solid var(--accent);
+      color: #FFFFFF;
+      font-size: 14.5px;
+      font-weight: 500;
+      transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+    }
+
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      border-color: var(--accent-hover);
+      transform: translateY(-1px);
+    }
+
+    .btn-outline {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 12px 22px;
+      border-radius: var(--radius-btn);
+      background: var(--bg-surface);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+      font-size: 14.5px;
+      font-weight: 500;
+      transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.14s ease;
+    }
+
+    .btn-outline:hover {
+      background: var(--bg-recessed);
+      border-color: var(--text-muted);
+      transform: translateY(-1px);
+    }
+
+    /* =========================================================================
+       SECTION HEADERS
+       ========================================================================= */
+    .section {
+      padding: 40px 0;
+    }
+
+    .section-header {
+      margin-bottom: 28px;
+    }
+
+    .section-kicker {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--accent);
+      margin-bottom: 6px;
+    }
+
+    .section-title {
+      font-family: var(--font-serif);
+      font-size: 30px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+      color: var(--text-primary);
+      margin: 0;
+    }
+
+    .section-desc {
+      font-size: 15px;
+      color: var(--text-secondary);
+      margin: 8px 0 0;
+      max-width: 640px;
+    }
+
+    /* =========================================================================
+       3. TOOLS SHOWCASE — 2-COLUMN EDITORIAL GRID
+       ========================================================================= */
+    .tools-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 24px;
+    }
+
+    .tool-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-stone);
+      border-radius: var(--radius-card);
+      padding: 28px;
+      box-shadow: var(--shadow-subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 22px;
+      transition: transform 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+    }
+
+    .tool-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-hover);
+      border-color: var(--border-strong);
+    }
+
+    .tool-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+
+    .category-tag {
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.02em;
+      color: var(--text-secondary);
+    }
+
+    .file-pill {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--text-primary);
+      background: var(--bg-recessed);
+      border: 1px solid var(--border-stone);
+      border-radius: var(--radius-pill);
+      padding: 3px 10px;
+    }
+
+    .tool-title {
+      font-family: var(--font-serif);
+      font-size: 24px;
+      font-weight: 500;
+      letter-spacing: -0.015em;
+      line-height: 1.22;
+      color: var(--text-primary);
+      margin: 0 0 18px;
+    }
+
+    /* Schematic Preview Container */
+    .schematic-box {
+      background: var(--bg-page);
+      border: 1px solid var(--border-stone);
+      border-radius: var(--radius-inner);
+      padding: 14px 16px;
+      margin-bottom: 20px;
+    }
+
+    .schematic-caption {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+
+    /* Mini FIX Diff Table (Card 1) */
+    .mini-diff-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+    }
+
+    .mini-diff-table th {
+      text-align: left;
+      font-weight: 500;
+      color: var(--text-muted);
+      padding: 0 6px 7px;
+      border-bottom: 1px solid var(--border-stone);
+      font-size: 10px;
+      text-transform: uppercase;
+    }
+
+    .mini-diff-table td {
+      padding: 7px 6px;
+      border-bottom: 1px solid #EFECE5;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .mini-diff-table tr:last-child td {
+      border-bottom: none;
+      padding-bottom: 2px;
+    }
+
+    .mini-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1.5px 7px;
+      border-radius: var(--radius-pill);
+      font-family: var(--font-sans);
+      font-size: 10.5px;
+      font-weight: 600;
+      border: 1px solid transparent;
+    }
+
+    .mini-pill-sage {
+      background: var(--sage-soft);
+      color: var(--sage);
+      border-color: var(--sage-border);
+    }
+
+    .mini-pill-crimson {
+      background: var(--crimson-soft);
+      color: var(--crimson);
+      border-color: var(--crimson-border);
+    }
+
+    .mini-pill-ochre {
+      background: var(--ochre-soft);
+      color: var(--ochre);
+      border-color: var(--ochre-border);
+    }
+
+    /* Mini 5-Node Pipeline Schematic (Card 2) */
+    .mini-pipeline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+      padding: 8px 0 10px;
+    }
+
+    .mini-node {
+      flex: 1;
+      background: var(--bg-surface);
+      border: 1px solid var(--border-stone);
+      border-radius: 8px;
+      padding: 8px 4px;
+      text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+
+    .mini-node.bottleneck {
+      background: var(--accent-soft);
+      border-color: var(--accent);
+    }
+
+    .mini-node-code {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .mini-node.bottleneck .mini-node-code {
+      color: var(--accent-hover);
+    }
+
+    .mini-node-rate {
+      font-family: var(--font-mono);
+      font-size: 9.5px;
+      color: var(--text-muted);
+    }
+
+    .mini-arrow {
+      color: var(--border-strong);
+      flex-shrink: 0;
+    }
+
+    .mini-backlog-strip {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #EFECE5;
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: var(--text-secondary);
+    }
+
+    .mini-bar-track {
+      flex: 1;
+      height: 5px;
+      background: var(--bg-recessed);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .mini-bar-fill {
+      width: 68%;
+      height: 100%;
+      background: var(--accent);
+      border-radius: 999px;
+    }
+
+    .tool-desc {
+      font-size: 14.5px;
+      color: var(--text-secondary);
+      margin: 0 0 18px;
+      line-height: 1.6;
+    }
+
+    .tool-highlights {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .tool-highlights li {
+      position: relative;
+      padding-left: 18px;
+      font-size: 13.5px;
+      color: var(--text-primary);
+    }
+
+    .tool-highlights li::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 8px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+    }
+
+    .tool-footer {
+      padding-top: 18px;
+      border-top: 1px solid var(--border-stone);
+    }
+
+    .tool-launch-btn {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      width: 100%;
+      padding: 11px 16px;
+      border-radius: var(--radius-btn);
+      background: var(--bg-recessed);
+      border: 1px solid var(--border-stone);
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--text-primary);
+      transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+    }
+
+    .tool-launch-btn:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #FFFFFF;
+    }
+
+    .tool-launch-btn .launch-arrow {
+      transition: transform 0.16s ease;
+    }
+
+    .tool-launch-btn:hover .launch-arrow {
+      transform: translateX(3px);
+    }
+
+    /* =========================================================================
+       4. FRONT-TO-BACK COVERAGE MAP (#workflow)
+       ========================================================================= */
+    .coverage-card {
+      background: var(--bg-surface);
+      border: 1px solid var(--border-stone);
+      border-radius: var(--radius-card);
+      padding: 32px;
+      box-shadow: var(--shadow-subtle);
+    }
+
+    .lifecycle-stages {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 12px;
+      margin-top: 24px;
+      position: relative;
+    }
+
+    .lifecycle-stage {
+      background: var(--bg-page);
+      border: 1px solid var(--border-stone);
+      border-radius: var(--radius-inner);
+      padding: 16px 14px;
+      position: relative;
+    }
+
+    .stage-step {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+    }
+
+    .stage-label {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin: 0 0 3px;
+    }
+
+    .stage-sub {
+      font-size: 12px;
+      color: var(--text-secondary);
+      margin: 0;
+    }
+
+    .coverage-tracks {
+      margin-top: 22px;
+      padding-top: 22px;
+      border-top: 1px solid var(--border-stone);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .track-row {
+      display: grid;
+      grid-template-columns: 230px 1fr;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .track-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .track-file {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .track-role {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+    }
+
+    .track-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 10px 16px;
+      border-radius: 10px;
+      font-size: 13px;
+      font-weight: 500;
+    }
+
+    .track-bar-capacity {
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      color: var(--accent-hover);
+    }
+
+    .track-bar-recon {
+      background: var(--sage-soft);
+      border: 1px solid var(--sage-border);
+      color: var(--sage);
+    }
+
+    /* =========================================================================
+       5. ENGINEERING PRINCIPLES STRIP
+       ========================================================================= */
+    .principles-section {
+      padding: 48px 0 56px;
+    }
+
+    .principles-grid {
+      border-top: 1px solid var(--border-stone);
+      padding-top: 36px;
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 32px;
+    }
+
+    .principle-item h3 {
+      font-family: var(--font-serif);
+      font-size: 19px;
+      font-weight: 500;
+      color: var(--text-primary);
+      margin: 0 0 8px;
+    }
+
+    .principle-item p {
+      font-size: 14px;
+      color: var(--text-secondary);
+      margin: 0;
+      line-height: 1.6;
+    }
+
+    /* =========================================================================
+       6. MINIMALIST FOOTER
+       ========================================================================= */
+    .site-footer {
+      border-top: 1px solid var(--border-stone);
+      padding: 28px 0 40px;
+    }
+
+    .footer-inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .footer-left {
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .footer-brand {
+      font-family: var(--font-serif);
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--text-primary);
+    }
+
+    .footer-copy {
+      font-size: 12.5px;
+      color: var(--text-muted);
+    }
+
+    .footer-links {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 20px;
+      font-size: 13.5px;
+      color: var(--text-secondary);
+    }
+
+    .footer-links a:hover {
+      color: var(--accent);
+    }
+
+    /* =========================================================================
+       RESPONSIVE BREAKPOINTS
+       ========================================================================= */
+    @media (max-width: 920px) {
+      .tools-grid {
+        grid-template-columns: 1fr;
+      }
+      .lifecycle-stages {
+        grid-template-columns: 1fr;
+      }
+      .track-row {
+        grid-template-columns: 1fr;
+        gap: 8px;
+      }
+      .principles-grid {
+        grid-template-columns: 1fr;
+        gap: 24px;
+      }
+    }
+
+    @media (max-width: 600px) {
+      .hero {
+        padding: 56px 0 44px;
+      }
+      .nav-item {
+        display: none;
+      }
+      .tool-card, .coverage-card {
+        padding: 22px 18px;
+      }
+      .mini-pipeline {
+        gap: 2px;
+      }
+      .mini-node {
+        padding: 6px 2px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =======================================================================
+       1. TOP NAVIGATION BAR
+       ======================================================================= -->
+  <header class="site-nav">
+    <div class="container nav-inner">
+      <a href="#" class="brand-link" aria-label="FIX Trade Recon Workbench Home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="7" height="7" rx="1.5" />
+            <rect x="14" y="13" width="7" height="7" rx="1.5" />
+            <path d="M10 7.5h4.5a2.5 2.5 0 0 1 2.5 2.5V13" />
+            <path d="M14 16.5H9.5A2.5 2.5 0 0 1 7 14v-3" />
+          </svg>
+        </span>
+        <span class="brand-name">FIX Trade Recon Workbench</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary Navigation">
+        <a href="#tools" class="nav-item">Tools</a>
+        <a href="#workflow" class="nav-item">Workflow</a>
+        <a href="https://github.com/gitjkuok/fix-trade-recon-workbench" target="_blank" rel="noopener noreferrer" class="nav-github">
+          <span>GitHub</span>
+          <span aria-hidden="true">&#8599;</span>
+        </a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- =====================================================================
+         2. HERO SECTION
+         ===================================================================== -->
+    <section class="hero">
+      <div class="container">
+        <div class="eyebrow-pill">
+          <span class="eyebrow-dot" aria-hidden="true"></span>
+          <span>Front-to-Back Trading Operations Suite</span>
+        </div>
+
+        <h1 class="hero-title">Precision tools for trade reconciliation and system capacity.</h1>
+
+        <p class="hero-subtitle">
+          A lightweight, client-side workbench for post-trade engineering and operations—built to reconcile FIX execution flows and model cascading throughput bottlenecks directly in the browser.
+        </p>
+
+        <div class="hero-actions">
+          <a href="./recon.html" class="btn-primary">
+            <span>Open Recon Workbench</span>
+            <span aria-hidden="true">&rarr;</span>
+          </a>
+          <a href="./syscap_weakestlink.html" class="btn-outline">
+            <span>Open Capacity Estimator</span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         3. TOOLS SHOWCASE SECTION (#tools)
+         ===================================================================== -->
+    <section id="tools" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Workbench Modules</div>
+          <h2 class="section-title">Two focused utilities, zero backend setup.</h2>
+          <p class="section-desc">Each tool runs locally as a self-contained HTML application—launch directly from GitHub Pages or open offline on your workstation.</p>
+        </div>
+
+        <div class="tools-grid">
+
+          <!-- CARD 1: FIX Trade Reconciliation Workbench -->
+          <article class="tool-card">
+            <div>
+              <div class="tool-meta">
+                <span class="category-tag">Trade Integrity</span>
+                <span class="file-pill">recon.html</span>
+              </div>
+
+              <h3 class="tool-title">FIX Trade Reconciliation Workbench</h3>
+
+              <!-- Mini Editorial Schematic: FIX Field Diff -->
+              <div class="schematic-box" aria-hidden="true">
+                <div class="schematic-caption">
+                  <span>FIX Tag Diff Preview</span>
+                  <span>ExecID #89421</span>
+                </div>
+                <table class="mini-diff-table">
+                  <thead>
+                    <tr>
+                      <th>Tag</th>
+                      <th>Upstream</th>
+                      <th>Downstream</th>
+                      <th style="text-align:right;">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td>35=8</td>
+                      <td>ExecReport</td>
+                      <td>ExecReport</td>
+                      <td style="text-align:right;"><span class="mini-pill mini-pill-sage">Matched</span></td>
+                    </tr>
+                    <tr>
+                      <td>32=1000</td>
+                      <td>1,000 shs</td>
+                      <td>1,000 shs</td>
+                      <td style="text-align:right;"><span class="mini-pill mini-pill-sage">Matched</span></td>
+                    </tr>
+                    <tr>
+                      <td>31=182.45</td>
+                      <td>182.45</td>
+                      <td>182.40</td>
+                      <td style="text-align:right;"><span class="mini-pill mini-pill-crimson">Break</span></td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+
+              <p class="tool-desc">
+                Compare and reconcile FIX messages and trade records across front-to-back systems. Quickly surface quantity, price, and tag-level breaks without spinning up backend infrastructure.
+              </p>
+
+              <ul class="tool-highlights">
+                <li>FIX protocol message parsing &amp; field-level diffing</li>
+                <li>Instant break detection and exception triage</li>
+                <li>100% browser-based—sensitive trade data stays local</li>
+              </ul>
+            </div>
+
+            <div class="tool-footer">
+              <a href="./recon.html" class="tool-launch-btn">
+                <span>Launch <span class="mono">recon.html</span></span>
+                <span class="launch-arrow" aria-hidden="true">&rarr;</span>
+              </a>
+            </div>
+          </article>
+
+          <!-- CARD 2: System Capacity & Weakest Link Estimator -->
+          <article class="tool-card">
+            <div>
+              <div class="tool-meta">
+                <span class="category-tag">Throughput &amp; Queueing</span>
+                <span class="file-pill">syscap_weakestlink.html</span>
+              </div>
+
+              <h3 class="tool-title">System Capacity &amp; Weakest Link Estimator</h3>
+
+              <!-- Mini Editorial Schematic: 5-Node Pipeline -->
+              <div class="schematic-box" aria-hidden="true">
+                <div class="schematic-caption">
+                  <span>Pipeline Bottleneck Model</span>
+                  <span>Burst: 2,500 msg/s</span>
+                </div>
+                <div class="mini-pipeline">
+                  <div class="mini-node">
+                    <span class="mini-node-code">EXCH</span>
+                    <span class="mini-node-rate">2.5k/s</span>
+                  </div>
+                  <span class="mini-arrow">&rarr;</span>
+                  <div class="mini-node">
+                    <span class="mini-node-code">FO</span>
+                    <span class="mini-node-rate">2.0k/s</span>
+                  </div>
+                  <span class="mini-arrow">&rarr;</span>
+                  <div class="mini-node">
+                    <span class="mini-node-code">BOOK</span>
+                    <span class="mini-node-rate">1.5k/s</span>
+                  </div>
+                  <span class="mini-arrow">&rarr;</span>
+                  <div class="mini-node bottleneck">
+                    <span class="mini-node-code">ALLOC</span>
+                    <span class="mini-node-rate">600/s</span>
+                  </div>
+                  <span class="mini-arrow">&rarr;</span>
+                  <div class="mini-node">
+                    <span class="mini-node-code">SETTL</span>
+                    <span class="mini-node-rate">1.0k/s</span>
+                  </div>
+                </div>
+                <div class="mini-backlog-strip">
+                  <span>ALLOC Queue</span>
+                  <div class="mini-bar-track"><div class="mini-bar-fill"></div></div>
+                  <span class="mini-pill mini-pill-ochre">Bottleneck</span>
+                </div>
+              </div>
+
+              <p class="tool-desc">
+                Model message flow across Exchange, Front Office, Trade Booking, Trade Allocation, and Settlement layers. Identify the weakest link and estimate cascading backlog clearance times.
+              </p>
+
+              <ul class="tool-highlights">
+                <li>Interactive msg/s sliders across all 5 trading layers</li>
+                <li>Piecewise cascading queue depth &amp; E2E latency engine</li>
+                <li>Live playback simulator with market-surge presets</li>
+              </ul>
+            </div>
+
+            <div class="tool-footer">
+              <a href="./syscap_weakestlink.html" class="tool-launch-btn">
+                <span>Launch <span class="mono">syscap_weakestlink.html</span></span>
+                <span class="launch-arrow" aria-hidden="true">&rarr;</span>
+              </a>
+            </div>
+          </article>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         4. FRONT-TO-BACK COVERAGE MAP (#workflow)
+         ===================================================================== -->
+    <section id="workflow" class="section">
+      <div class="container">
+        <div class="coverage-card">
+          <div class="section-header" style="margin-bottom:0;">
+            <div class="section-kicker">Lifecycle Coverage</div>
+            <h2 class="section-title">Front-to-Back Trading Architecture</h2>
+            <p class="section-desc">
+              Together, both utilities cover operational resilience across the full trade lifecycle—from venue execution through final settlement.
+            </p>
+          </div>
+
+          <div class="lifecycle-stages">
+            <div class="lifecycle-stage">
+              <div class="stage-step">01</div>
+              <h3 class="stage-label">Exchange</h3>
+              <p class="stage-sub">Venue fills &amp; FIX drops</p>
+            </div>
+            <div class="lifecycle-stage">
+              <div class="stage-step">02</div>
+              <h3 class="stage-label">Front Office</h3>
+              <p class="stage-sub">OMS / EMS capture</p>
+            </div>
+            <div class="lifecycle-stage">
+              <div class="stage-step">03</div>
+              <h3 class="stage-label">Trade Booking</h3>
+              <p class="stage-sub">Validation &amp; ledgering</p>
+            </div>
+            <div class="lifecycle-stage">
+              <div class="stage-step">04</div>
+              <h3 class="stage-label">Trade Allocation</h3>
+              <p class="stage-sub">Splits &amp; enrichment</p>
+            </div>
+            <div class="lifecycle-stage">
+              <div class="stage-step">05</div>
+              <h3 class="stage-label">Settlement</h3>
+              <p class="stage-sub">Clearing &amp; custody</p>
+            </div>
+          </div>
+
+          <div class="coverage-tracks">
+            <div class="track-row">
+              <div class="track-meta">
+                <span class="track-file">syscap_weakestlink.html</span>
+                <span class="track-role">End-to-End Throughput</span>
+              </div>
+              <div class="track-bar track-bar-capacity">
+                <span>Models upstream-to-downstream flow, throttling, and cascading backlog clearance across all 5 stages.</span>
+              </div>
+            </div>
+
+            <div class="track-row">
+              <div class="track-meta">
+                <span class="track-file">recon.html</span>
+                <span class="track-role">Boundary Integrity</span>
+              </div>
+              <div class="track-bar track-bar-recon">
+                <span>Validates FIX execution consistency, quantities, prices, and tag-level breaks across system handoffs.</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- =====================================================================
+         5. ENGINEERING PRINCIPLES STRIP
+         ===================================================================== -->
+    <section class="principles-section">
+      <div class="container">
+        <div class="principles-grid">
+          <div class="principle-item">
+            <h3>Single-File &amp; Zero-Dependency</h3>
+            <p>Pure HTML, CSS, and vanilla JavaScript ready for GitHub Pages or local offline use—no build pipelines or external runtimes required.</p>
+          </div>
+          <div class="principle-item">
+            <h3>Local-First Privacy</h3>
+            <p>All FIX logs, trade records, and capacity parameters are processed strictly in your browser. Sensitive execution data never leaves your machine.</p>
+          </div>
+          <div class="principle-item">
+            <h3>Open Source Workbench</h3>
+            <p>Extensible, transparent architecture hosted on GitHub for trading operations, production support, and post-trade engineering teams.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- =======================================================================
+       6. CLEAN MINIMALIST FOOTER
+       ======================================================================= -->
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div class="footer-left">
+        <span class="footer-brand">FIX Trade Recon Workbench</span>
+        <span class="footer-copy">Open-source browser utilities for front-to-back trading operations.</span>
+      </div>
+
+      <div class="footer-links">
+        <a href="./recon.html" class="mono">recon.html</a>
+        <a href="./syscap_weakestlink.html" class="mono">syscap_weakestlink.html</a>
+        <a href="https://github.com/gitjkuok/fix-trade-recon-workbench" target="_blank" rel="noopener noreferrer">GitHub &#8599;</a>
+      </div>
+    </div>
+  </footer>
+
+</body>
+</html>
